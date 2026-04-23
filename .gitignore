@@ -1,2 +1,29 @@
 notes.md
 secret
+# OpenTofu / Terraform
+.terraform/
+.terraform.lock.hcl
+*.tfstate
+*.tfstate.backup
+*.tfvars
+*.auto.tfvars
+crash.log
+override.tf
+override.tf.json
+
+# Secrets & Credentials
+*.pem
+*.key
+*.env
+.env
+secrets/
+credentials/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
