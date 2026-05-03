@@ -30,18 +30,18 @@
 \newtcolorbox{warnbox}{colback=lightyellow,colframe=warnorange,leftrule=4pt,toprule=0.5pt,bottomrule=0.5pt,rightrule=0.5pt,title={\textbf{Wichtig}},fonttitle=\color{warnorange},breakable}
 \newtcolorbox{successbox}{colback=lightgreen,colframe=successgreen,leftrule=4pt,toprule=0.5pt,bottomrule=0.5pt,rightrule=0.5pt,title={\textbf{Tipp}},fonttitle=\color{successgreen},breakable}
 \newtcolorbox{errorbox}{colback=lightred,colframe=errorred,leftrule=4pt,toprule=0.5pt,bottomrule=0.5pt,rightrule=0.5pt,title={\textbf{Achtung}},fonttitle=\color{errorred},breakable}
-\newtcolorbox{solutionbox}{colback=lightgreen,colframe=successgreen,leftrule=4pt,toprule=0.5pt,bottomrule=0.5pt,rightrule=0.5pt,title={\textbf{Musterloesung}},fonttitle=\color{successgreen},breakable}
+\newtcolorbox{solutionbox}{colback=lightgreen,colframe=successgreen,leftrule=4pt,toprule=0.5pt,bottomrule=0.5pt,rightrule=0.5pt,title={\textbf{Musterlösung}},fonttitle=\color{successgreen},breakable}
 \pagestyle{fancy}
 \fancyhf{}
 \fancyhead[L]{\textcolor{navyblue}{\textbf{IaC-Schulung 2026}}}
-\fancyhead[R]{\textcolor{navyblue}{Uebung 2: Multi-Plattform (OpenStack)}}
+\fancyhead[R]{\textcolor{navyblue}{Übung 2: Multi-Plattform (OpenStack)}}
 \fancyfoot[C]{\thepage}
 \renewcommand{\headrulewidth}{1pt}
 \hypersetup{colorlinks=true,linkcolor=accentblue,urlcolor=accentblue}
 \begin{document}
 \begin{center}
 {\color{navyblue}\rule{\textwidth}{2pt}}\vspace{0.5cm}\\
-{\Huge\bfseries\color{navyblue} Uebung 2: Multi-Plattform}\\[0.3cm]
+{\Huge\bfseries\color{navyblue} Übung 2: Multi-Plattform}\\[0.3cm]
 {\Large\color{accentblue} Dieselbe Instanz auf OpenStack erstellen \& Vergleich mit AWS}\\[0.2cm]
 {\large\color{gray} Plattform: OpenStack (DevStack) $|$ Tool: OpenTofu}
 \vspace{0.5cm}\\
@@ -49,32 +49,32 @@
 \end{center}
 \vspace{0.5cm}
 \section*{\color{navyblue}Lernziele}
-Nach dieser Uebung kannst du:
+Nach dieser Übung kannst du:
 \begin{itemize}
 \item Eine OpenTofu-Konfiguration fuer OpenStack schreiben
 \item Den Unterschied zwischen AWS AMI und OpenStack Image verstehen
 \item Den Unterschied zwischen AWS- und OpenStack-Provider erkennen
 \item Dieselbe Infrastruktur auf zwei verschiedenen Plattformen deployen
-\item Die wichtigsten Gemeinsamkeiten und Unterschiede der beiden Plattformen erklaeren
+\item Die wichtigsten Gemeinsamkeiten und Unterschiede der beiden Plattformen erklären
 \end{itemize}
 \section*{\color{navyblue}Voraussetzungen}
 \begin{itemize}
-\item Uebung 1 (AWS EC2) wurde erfolgreich abgeschlossen
+\item Übung 1 (AWS EC2) wurde erfolgreich abgeschlossen
 \item OpenStack (DevStack) laeuft (\texttt{http://IP/dashboard} erreichbar)
 \item OpenTofu als Binary installiert (\texttt{/usr/local/bin/tofu})
 \item OpenStack Zugangsdaten bekannt: Admin-Passwort aus \texttt{local.conf}
 \end{itemize}
 \section*{\color{navyblue}Hintergrund: Was aendert sich bei OpenStack?}
-In Uebung 1 haben wir eine VM auf AWS erstellt. Jetzt erstellen wir dieselbe VM auf OpenStack. Die Grundidee bleibt identisch -- wir beschreiben Infrastruktur als Code. Was sich aendert ist der Provider und einige Ressourcentypen.
+In Übung 1 haben wir eine VM auf AWS erstellt. Jetzt erstellen wir dieselbe VM auf OpenStack. Die Grundidee bleibt identisch -- wir beschreiben Infrastruktur als Code. Was sich aendert ist der Provider und einige Ressourcentypen.
 \begin{infobox}
-OpenTofu-Konfigurationen sind NICHT direkt von AWS auf OpenStack uebertragbar. Aber die Struktur (Provider, Ressource, Output) bleibt dieselbe. Nur die spezifischen Werte aendern sich.
+OpenTofu-Konfigurationen sind NICHT direkt von AWS auf OpenStack uebertragbar. Aber die Struktur (Provider, Ressource, Output) bleibt dieselbe. Nur die spezifischen Werte ändern sich.
 \end{infobox}
 \section{\color{navyblue}Schritt 1: OpenStack Credentials laden}
 \begin{lstlisting}[style=bash]
 source /opt/stack/devstack/openrc admin admin
 \end{lstlisting}
 \begin{warnbox}
-Den source-Befehl in jeder neuen Terminal-Session neu ausfuehren, bevor OpenTofu-Befehle verwendet werden.
+Den source-Befehl in jeder neuen Terminal-Session neu ausführen, bevor OpenTofu-Befehle verwendet werden.
 \end{warnbox}
 \section{\color{navyblue}Schritt 2: Image-ID herausfinden}
 Auf AWS haben wir ein AMI verwendet. Auf OpenStack gibt es stattdessen \textbf{Images}:
@@ -108,7 +108,7 @@ Beispielausgabe:
 +----+-----------+-------+------+-----------+
 \end{lstlisting}
 \begin{infobox}
-Fuer diese Uebung verwenden wir \texttt{m1.tiny} (ID: 1) -- entspricht dem kleinen \texttt{t2.micro} auf AWS.
+Fuer diese Übung verwenden wir \texttt{m1.tiny} (ID: 1) -- entspricht dem kleinen \texttt{t2.micro} auf AWS.
 \end{infobox}
 \section{\color{navyblue}Schritt 4: Ordner erstellen und main.tf schreiben}
 \begin{lstlisting}[style=bash]
@@ -151,33 +151,33 @@ output "instance_ip" {
 }
 \end{lstlisting}
 \begin{warnbox}
-\texttt{IP-DES-SERVERS} durch die tatsaechliche IP-Adresse des OpenStack-Servers ersetzen. Die Image-ID durch die ID aus \texttt{openstack image list} ersetzen.
+\texttt{IP-DES-SERVERS} durch die tatsächliche IP-Adresse des OpenStack-Servers ersetzen. Die Image-ID durch die ID aus \texttt{openstack image list} ersetzen.
 \end{warnbox}
 \section{\color{navyblue}Schritt 5: OpenTofu initialisieren und deployen}
 \begin{lstlisting}[style=bash]
 /usr/local/bin/tofu init
 /usr/local/bin/tofu apply
 \end{lstlisting}
-Mit \textbf{yes} bestaetigen. Erwartete Ausgabe:
+Mit \textbf{yes} bestätigen. Erwartete Ausgabe:
 \begin{lstlisting}[style=bash]
 openstack_compute_instance_v2.demo_instance: Creation complete after 21s
 Apply complete! Resources: 1 added, 0 changed, 0 destroyed.
 Outputs:
 instance_ip = "10.0.0.32"
 \end{lstlisting}
-\section{\color{navyblue}Schritt 6: In Horizon pruefen}
+\section{\color{navyblue}Schritt 6: In Horizon prüfen}
 \begin{enumerate}
 \item Browser oeffnen: \texttt{http://IP-DES-SERVERS/dashboard}
 \item Als \textbf{admin} einloggen (Passwort: \texttt{123456789})
 \item Links auf \textbf{Compute} $\rightarrow$ \textbf{Instances} klicken
 \item Instanz \textit{OpenTofu-Minimal-Demo} sollte als \textbf{Active} erscheinen
 \end{enumerate}
-\section{\color{navyblue}Schritt 7: Ressourcen loeschen}
+\section{\color{navyblue}Schritt 7: Ressourcen löschen}
 \begin{lstlisting}[style=bash]
 /usr/local/bin/tofu destroy
 \end{lstlisting}
 \begin{errorbox}
-Immer \texttt{tofu destroy} ausfuehren wenn die Uebung abgeschlossen ist!
+Immer \texttt{tofu destroy} ausführen wenn die Übung abgeschlossen ist!
 \end{errorbox}
 \newpage
 \section*{\color{navyblue}Vergleich: AWS vs.\ OpenStack}
@@ -203,12 +203,12 @@ IP-Output & \texttt{public\_ip} & \texttt{access\_ip\_v4} \\
 \addlinespace
 Kosten & Kostenpflichtig & Kostenlos (lokal) \\
 \addlinespace
-Verfuegbarkeit & Oeffentliche Cloud & Private Cloud (lokales Netzwerk) \\
+Verfügbarkeit & Öffentliche Cloud & Private Cloud (lokales Netzwerk) \\
 \bottomrule
 \end{tabularx}
 \newpage
 \section*{\color{navyblue}Vergleich: main.tf AWS vs.\ OpenStack}
-\textbf{AWS (Uebung 1):}
+\textbf{AWS (Übung 1):}
 \begin{lstlisting}[style=hcl]
 provider "aws" {
   region = "us-east-1"
@@ -221,7 +221,7 @@ output "ip" {
   value = aws_instance.demo.public_ip
 }
 \end{lstlisting}
-\textbf{OpenStack (Uebung 2):}
+\textbf{OpenStack (Übung 2):}
 \begin{lstlisting}[style=hcl]
 provider "openstack" {
   user_name = "admin"
@@ -236,16 +236,16 @@ output "ip" {
 }
 \end{lstlisting}
 \begin{successbox}
-\textbf{Fazit:} Die Struktur von OpenTofu-Konfigurationen ist immer gleich -- Provider, Ressource, Output. Nur die spezifischen Werte aendern sich je nach Plattform. Das ist der groesste Vorteil von IaC!
+\textbf{Fazit:} Die Struktur von OpenTofu-Konfigurationen ist immer gleich -- Provider, Ressource, Output. Nur die spezifischen Werte ändern sich je nach Plattform. Das ist der groesste Vorteil von IaC!
 \end{successbox}
 \section*{\color{navyblue}Akzeptanzkriterien -- Checkliste}
 \begin{itemize}[label=$\square$]
 \item \texttt{main.tf} fuer OpenStack wurde korrekt erstellt
-\item \texttt{tofu init} wurde erfolgreich ausgefuehrt
+\item \texttt{tofu init} wurde erfolgreich ausgeführt
 \item \texttt{tofu apply} hat eine OpenStack-Instanz erstellt
 \item Instanz ist in Horizon unter Compute $\rightarrow$ Instances sichtbar
-\item Unterschied zwischen AMI (AWS) und Image (OpenStack) kann erklaert werden
-\item Unterschied zwischen \texttt{instance\_type} und \texttt{flavor\_id} kann erklaert werden
-\item \texttt{tofu destroy} wurde ausgefuehrt
+\item Unterschied zwischen AMI (AWS) und Image (OpenStack) kann erklärt werden
+\item Unterschied zwischen \texttt{instance\_type} und \texttt{flavor\_id} kann erklärt werden
+\item \texttt{tofu destroy} wurde ausgeführt
 \end{itemize}
 \end{document}

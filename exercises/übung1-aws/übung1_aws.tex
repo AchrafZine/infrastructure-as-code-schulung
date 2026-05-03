@@ -32,14 +32,14 @@
 \pagestyle{fancy}
 \fancyhf{}
 \fancyhead[L]{\textcolor{navyblue}{\textbf{IaC-Schulung 2026}}}
-\fancyhead[R]{\textcolor{navyblue}{Uebung 1: Erste Instanz auf AWS}}
+\fancyhead[R]{\textcolor{navyblue}{Übung 1: Erste Instanz auf AWS}}
 \fancyfoot[C]{\thepage}
 \renewcommand{\headrulewidth}{1pt}
 \hypersetup{colorlinks=true,linkcolor=accentblue,urlcolor=accentblue}
 \begin{document}
 \begin{center}
 {\color{navyblue}\rule{\textwidth}{2pt}}\vspace{0.5cm}\\
-{\Huge\bfseries\color{navyblue} Uebung 1: Erste Instanz auf AWS}\\[0.3cm]
+{\Huge\bfseries\color{navyblue} Übung 1: Erste Instanz auf AWS}\\[0.3cm]
 {\Large\color{accentblue} Hello World mit OpenTofu \& AWS EC2}\\[0.2cm]
 {\large\color{gray} Plattform: AWS $|$ Tool: OpenTofu}
 \vspace{0.5cm}\\
@@ -47,20 +47,20 @@
 \end{center}
 \vspace{0.5cm}
 \section*{\color{navyblue}Lernziele}
-Nach dieser Uebung kannst du:
+Nach dieser Übung kannst du:
 \begin{itemize}
-\item Eine OpenTofu-Konfigurationsdatei (\texttt{main.tf}) selbststaendig erstellen
+\item Eine OpenTofu-Konfigurationsdatei (\texttt{main.tf}) selbstständig erstellen
 \item AWS Credentials konfigurieren
 \item Eine EC2-Instanz (virtuelle Maschine) in der AWS Cloud erstellen
 \item Die erstellte Instanz in der AWS Console verifizieren
-\item Ressourcen mit \texttt{tofu destroy} wieder loeschen
+\item Ressourcen mit \texttt{tofu destroy} wieder löschen
 \end{itemize}
 \section*{\color{navyblue}Voraussetzungen}
 \begin{itemize}
 \item OpenTofu ist installiert (\texttt{tofu --version} im Terminal testen)
 \item Zugang zum AWS Academy Learner Lab
-\item Terminal (Linux/Mac) oder PowerShell (Windows) geoeffnet
-\item Texteditor nano (Linux/Mac) oder notepad (Windows) verfuegbar
+\item Terminal (Linux/Mac) oder PowerShell (Windows) geöffnet
+\item Texteditor nano (Linux/Mac) oder notepad (Windows) verfügbar
 \end{itemize}
 \section{\color{navyblue}Schritt 1: Ordnerstruktur erstellen}
 Erstelle einen neuen Ordner fuer dein erstes OpenTofu-Projekt:\\[0.2cm]
@@ -116,7 +116,7 @@ output "instance_ip" {
 }
 \end{lstlisting}
 \begin{infobox}
-Speichern mit STRG+O $\rightarrow$ Enter bestaetigen. Schliessen mit STRG+X.
+Speichern mit STRG+O $\rightarrow$ Enter bestätigen. Schließen mit STRG+X.
 \end{infobox}
 \begin{warnbox}
 Nur alphanumerische Zeichen fuer Passwoerter verwenden. Sonderzeichen koennen Fehler verursachen.
@@ -165,18 +165,18 @@ Apply complete! Resources: 1 added, 0 changed, 0 destroyed.
 Outputs:
 instance_ip = "3.88.42.149"
 \end{lstlisting}
-\section{\color{navyblue}Schritt 6: Instanz in der AWS Console pruefen}
+\section{\color{navyblue}Schritt 6: Instanz in der AWS Console prüfen}
 \begin{enumerate}
 \item Im Learner Lab auf den gruenen \textbf{AWS}-Button klicken
 \item In der Suchleiste oben \textbf{EC2} eintippen und Enter
 \item Links im Menu auf \textbf{Instances} klicken
 \item Die Instanz \textit{OpenTofu-Minimal-Demo} sollte als \textbf{running} angezeigt werden
 \end{enumerate}
-\section{\color{navyblue}Schritt 7: Ressourcen loeschen (tofu destroy)}
+\section{\color{navyblue}Schritt 7: Ressourcen löschen (tofu destroy)}
 \begin{lstlisting}[style=bash]
 tofu destroy
 \end{lstlisting}
-Mit \textbf{yes} bestaetigen.
+Mit \textbf{yes} bestätigen.
 \begin{errorbox}
 Vergiss nicht \texttt{tofu destroy} auszufuehren! Nicht geloeschte Ressourcen verbrauchen das Lab-Budget.
 \end{errorbox}
@@ -184,20 +184,20 @@ Vergiss nicht \texttt{tofu destroy} auszufuehren! Nicht geloeschte Ressourcen ve
 \begin{itemize}[label=$\square$]
 \item \texttt{main.tf} Datei wurde erstellt und enthaelt den korrekten Code
 \item AWS Credentials wurden in \texttt{\textasciitilde/.aws/credentials} gespeichert
-\item \texttt{tofu init} wurde erfolgreich ausgefuehrt
+\item \texttt{tofu init} wurde erfolgreich ausgeführt
 \item \texttt{tofu apply} hat eine EC2-Instanz erstellt
 \item Instanz ist in der AWS Console unter EC2 > Instances sichtbar
 \item \texttt{tofu destroy} hat alle Ressourcen geloescht
 \end{itemize}
 \newpage
-\section*{\color{navyblue}Haeufige Fehler und Loesungen}
+\section*{\color{navyblue}Häufige Fehler und Loesungen}
 \begin{tabular}{@{}p{7cm}p{7cm}@{}}
 \toprule
 \textbf{Fehler} & \textbf{Loesung} \\
 \midrule
 \texttt{Missing value auth-url} & AWS Credentials nicht konfiguriert. Schritt 3 wiederholen. \\
 \addlinespace
-\texttt{No valid credential sources} & \texttt{\textasciitilde/.aws/credentials} pruefen \\
+\texttt{No valid credential sources} & \texttt{\textasciitilde/.aws/credentials} prüfen \\
 \addlinespace
 \texttt{UnauthorizedOperation} & Neue Credentials aus dem Learner Lab holen. \\
 \bottomrule
