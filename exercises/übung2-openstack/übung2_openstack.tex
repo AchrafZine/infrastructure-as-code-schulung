@@ -90,7 +90,7 @@ Beispielausgabe:
 +--------------------------------------+--------------------------+--------+
 \end{lstlisting}
 \begin{infobox}
-Die ID (erste Spalte) des gewuenschten Images kopieren -- sie wird in der \texttt{main.tf} benoetigt.
+Die ID (erste Spalte) des gewuenschten Images kopieren -- sie wird in der \texttt{main.tf} benötigt.
 \end{infobox}
 \section{\color{navyblue}Schritt 3: Flavor-ID herausfinden}
 Auf AWS: \texttt{instance\_type}. Auf OpenStack: \textbf{Flavor} (definiert CPU, RAM, Speicher):
@@ -191,7 +191,7 @@ VM-Ressource & \texttt{aws\_instance} & \texttt{openstack\_compute\_instance\_v2
 \addlinespace
 Betriebssystem & AMI (Amazon Machine Image) & Image (z.B. cirros, ubuntu) \\
 \addlinespace
-VM-Groesse & \texttt{instance\_type} (t2.micro) & \texttt{flavor\_id} (m1.tiny) \\
+VM-Größe & \texttt{instance\_type} (t2.micro) & \texttt{flavor\_id} (m1.tiny) \\
 \addlinespace
 Authentifizierung & \texttt{\textasciitilde/.aws/credentials} & openrc Datei oder Provider-Block \\
 \addlinespace
@@ -236,7 +236,7 @@ output "ip" {
 }
 \end{lstlisting}
 \begin{successbox}
-\textbf{Fazit:} Die Struktur von OpenTofu-Konfigurationen ist immer gleich -- Provider, Ressource, Output. Nur die spezifischen Werte ändern sich je nach Plattform. Das ist der groesste Vorteil von IaC!
+\textbf{Fazit:} Die Struktur von OpenTofu-Konfigurationen ist immer gleich -- Provider, Ressource, Output. Nur die spezifischen Werte ändern sich je nach Plattform. Das ist der größte Vorteil von IaC!
 \end{successbox}
 \section*{\color{navyblue}Akzeptanzkriterien -- Checkliste}
 \begin{itemize}[label=$\square$]
