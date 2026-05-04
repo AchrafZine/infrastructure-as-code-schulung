@@ -11,14 +11,14 @@ provider "openstack" {
   user_name   = "admin"
   tenant_name = "admin"
   password    = "123456789"
-  auth_url    = "http://IP-DES-SERVERS/identity/v3"
+  auth_url    = "http://143.93.181.170/identity/v3"
   region      = "RegionOne"
 }
 
 # OpenStack Instanz erstellen
 resource "openstack_compute_instance_v2" "demo_instance" {
   name            = "OpenTofu-Minimal-Demo"
-  image_id        = "DEINE-IMAGE-ID-HIER"  # openstack image list
+  image_id        = "a7029346-5934-4355-ac48-5e9774896c9a"  # openstack image list
   flavor_id       = "1"                     # m1.tiny
   security_groups = ["default"]
 
