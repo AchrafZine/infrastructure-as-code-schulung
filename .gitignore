@@ -1,2 +1,19 @@
-notes.md
-secret
+# OpenTofu / Terraform
+**/.terraform/
+**/.terraform.lock.hcl
+**/terraform.tfstate
+**/terraform.tfstate.backup
+**/.terraformrc
+**/crash.log
+
+# LaTeX temporäre Dateien
+*.aux
+*.log
+*.nav
+*.out
+*.snm
+*.toc
+*.fls
+*.fdb_latexmk
+*.vrb
+*.synctex.gz
