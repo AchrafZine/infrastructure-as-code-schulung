@@ -1,0 +1,570 @@
+\documentclass[aspectratio=169]{beamer}
+
+% ── Theme & Farben ──
+\usetheme{Madrid}
+\usecolortheme{default}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[ngerman]{babel}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{hyperref}
+\usepackage{tikz}
+
+% ── Farben definieren ──
+\definecolor{navyblue}{RGB}{30, 58, 95}
+\definecolor{accentblue}{RGB}{37, 99, 235}
+\definecolor{lightblue}{RGB}{219, 234, 254}
+\definecolor{codebg}{RGB}{30, 41, 59}
+\definecolor{codecolor}{RGB}{147, 197, 253}
+\definecolor{successgreen}{RGB}{22, 101, 52}
+\definecolor{lightgreen}{RGB}{220, 252, 231}
+\definecolor{errorred}{RGB}{153, 27, 27}
+\definecolor{lightred}{RGB}{254, 226, 226}
+\definecolor{lightgray}{RGB}{241, 245, 249}
+
+% ── Beamer Farben anpassen ──
+\setbeamercolor{frametitle}{bg=navyblue, fg=white}
+\setbeamercolor{title}{fg=white}
+\setbeamercolor{subtitle}{fg=lightblue}
+\setbeamercolor{author}{fg=white}
+\setbeamercolor{date}{fg=lightblue}
+\setbeamercolor{palette primary}{bg=navyblue, fg=white}
+\setbeamercolor{palette secondary}{bg=accentblue, fg=white}
+\setbeamercolor{palette tertiary}{bg=navyblue, fg=white}
+\setbeamercolor{structure}{fg=accentblue}
+\setbeamercolor{block title}{bg=accentblue, fg=white}
+\setbeamercolor{block body}{bg=lightblue, fg=black}
+\setbeamercolor{block title alerted}{bg=errorred, fg=white}
+\setbeamercolor{block body alerted}{bg=lightred, fg=black}
+\setbeamercolor{block title example}{bg=successgreen, fg=white}
+\setbeamercolor{block body example}{bg=lightgreen, fg=black}
+
+% ── Code-Stil ──
+\lstdefinestyle{hcl}{
+  backgroundcolor=\color{codebg},
+  basicstyle=\ttfamily\scriptsize\color{codecolor},
+  breaklines=true,
+  frame=none,
+  showstringspaces=false,
+  tabsize=2,
+  keepspaces=true,
+}
+\lstdefinestyle{bash}{
+  backgroundcolor=\color{codebg},
+  basicstyle=\ttfamily\small\color{codecolor},
+  breaklines=true,
+  frame=none,
+  showstringspaces=false,
+}
+
+% ── Navigationsleiste ausblenden ──
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}{
+  \leavevmode
+  \hbox{
+    \begin{beamercolorbox}[wd=.5\paperwidth,ht=2.5ex,dp=1.5ex,leftskip=.3cm]{palette primary}
+      \usebeamerfont{author in head/foot}IaC-Schulung 2026
+    \end{beamercolorbox}
+    \begin{beamercolorbox}[wd=.5\paperwidth,ht=2.5ex,dp=1.5ex,rightskip=.3cm,right]{palette secondary}
+      \usebeamerfont{date in head/foot}\insertframenumber{} / \inserttotalframenumber
+    \end{beamercolorbox}
+  }
+}
+
+% ── Titel ──
+\title{Infrastructure as Code}
+\subtitle{Grundlagen, Vorteile \& Tools}
+\author{IaC-Schulung}
+\date{2026}
+
+% ════════════════════════════════════════════
+\begin{document}
+% ════════════════════════════════════════════
+
+% ── FOLIE 1: TITELFOLIE ──
+\begin{frame}
+  \titlepage
+\end{frame}
+
+% ── FOLIE 2: AGENDA ──
+\begin{frame}{Agenda -- Was lernen wir heute?}
+  \begin{columns}[t]
+    \column{0.5\textwidth}
+      \begin{enumerate}
+        \item Was ist Infrastructure as Code?
+        \item Traditionell vs.\ IaC
+        \item Vorteile von IaC
+        \item Bekannte IaC-Tools
+      \end{enumerate}
+    \column{0.5\textwidth}
+      \begin{enumerate}
+        \setcounter{enumi}{4}
+        \item Warum OpenTofu?
+        \item OpenTofu Grundlagen
+        \item CLI-Workflow
+        \item Praxisbeispiel: AWS EC2
+      \end{enumerate}
+  \end{columns}
+\end{frame}
+
+% ── FOLIE 3: WAS IST IaC? ──
+\begin{frame}{Was ist Infrastructure as Code?}
+  \begin{block}{Definition}
+    Infrastructure as Code (IaC) bedeutet, dass IT-Infrastruktur -- also Server,
+    Netzwerke, Datenbanken und Firewalls -- nicht mehr manuell über eine
+    Web-Oberfläche konfiguriert wird, sondern durch \textbf{Konfigurationsdateien}
+    beschrieben und \textbf{automatisch erstellt} wird.
+  \end{block}
+
+  \vspace{0.4cm}
+  \textbf{\textcolor{accentblue}{Einfache Analogie:}}
+
+  \vspace{0.2cm}
+  \begin{columns}
+    \column{0.48\textwidth}
+      \begin{alertblock}{Ohne IaC (manuell)}
+        Du gehst in die AWS Console, klickst auf ``EC2 erstellen'', wählst
+        Größe, Betriebssystem, Netzwerk\ldots\ Morgen musst du alles wieder
+        von vorne klicken.
+      \end{alertblock}
+    \column{0.48\textwidth}
+      \begin{exampleblock}{Mit IaC (automatisch)}
+        Du schreibst eine Datei: ``Erstelle eine EC2-VM mit t2.micro''.
+        Diese Datei kannst du 10x, 100x oder 1000x ausführen -- immer mit
+        demselben Ergebnis.
+      \end{exampleblock}
+  \end{columns}
+
+  \vspace{0.3cm}
+  \centering\textit{\textcolor{accentblue}{Infrastruktur wird nicht mehr ``geklickt'', sondern ``beschrieben''.}}
+\end{frame}
+
+% ── FOLIE 4: TRADITIONELL VS IaC ──
+\begin{frame}{Vergleich: Traditionell vs.\ Infrastructure as Code}
+  \begin{columns}
+    \column{0.48\textwidth}
+      \begin{alertblock}{Traditionelle Verwaltung}
+        \begin{itemize}
+          \item[$\times$] Manuelles Klicken in der Web-Konsole
+          \item[$\times$] Schwer zu wiederholen
+          \item[$\times$] Keine Dokumentation der Änderungen
+          \item[$\times$] Fehleranfällig
+          \item[$\times$] Nicht skalierbar
+        \end{itemize}
+      \end{alertblock}
+    \column{0.48\textwidth}
+      \begin{exampleblock}{Infrastructure as Code}
+        \begin{itemize}
+          \item[$\checkmark$] Konfiguration als Textdatei (.tf)
+          \item[$\checkmark$] 100\% reproduzierbar
+          \item[$\checkmark$] Vollständige Historie mit Git
+          \item[$\checkmark$] Automatisiert \& fehlerfrei
+          \item[$\checkmark$] 100 Server so einfach wie 1
+        \end{itemize}
+      \end{exampleblock}
+  \end{columns}
+\end{frame}
+
+% ── FOLIE 5: VORTEILE ──
+\begin{frame}{Vorteile von Infrastructure as Code}
+  \begin{columns}[t]
+    \column{0.48\textwidth}
+      \begin{block}{Reproduzierbarkeit}
+        Dieselbe Infrastruktur immer wieder erstellen -- jedes Mal exakt
+        dasselbe Ergebnis.
+      \end{block}
+      \begin{block}{Versionskontrolle}
+        IaC-Dateien werden wie Code in Git gespeichert. Fehler können mit
+        \texttt{git revert} rückgängig gemacht werden.
+      \end{block}
+      \begin{block}{Automatisierung}
+        Infrastruktur kann automatisch in CI/CD-Pipelines erstellt werden.
+      \end{block}
+    \column{0.48\textwidth}
+      \begin{block}{Skalierbarkeit}
+        1 Server oder 100 Server -- der Aufwand ist derselbe.
+      \end{block}
+      \begin{block}{Dokumentation}
+        Die IaC-Dateien sind gleichzeitig die Dokumentation der Infrastruktur.
+      \end{block}
+      \begin{block}{Zusammenarbeit}
+        Teams können gemeinsam arbeiten -- Code Reviews, Pull Requests, Branches.
+      \end{block}
+  \end{columns}
+\end{frame}
+
+% ── FOLIE 6: TOOLS ──
+\begin{frame}{Bekannte IaC-Tools im Überblick}
+  \small
+  \begin{tabularx}{\textwidth}{lllX}
+    \toprule
+    \textbf{Tool} & \textbf{Lizenz} & \textbf{Sprache} & \textbf{Beschreibung} \\
+    \midrule
+    Terraform  & BSL (2023) & HCL            & Bekanntester Tool, nicht mehr vollständig Open Source \\
+    \textbf{OpenTofu}   & MPL-2.0    & HCL            & \textbf{Open-Source Fork, kostenlos, Terraform-kompatibel} \\
+    Pulumi     & Open Source & Python, TS, Go & Infrastruktur mit echter Programmiersprache \\
+    Ansible    & Open Source & YAML           & Konfiguration von Servern (agentless) \\
+    \bottomrule
+  \end{tabularx}
+
+  \vspace{0.4cm}
+  \begin{exampleblock}{Empfehlung}
+    Für diese Schulung verwenden wir \textbf{OpenTofu} -- kostenlos,
+    Open Source und Terraform-kompatibel.
+  \end{exampleblock}
+\end{frame}
+
+% ── FOLIE 7: WARUM OPENTOFU ──
+\begin{frame}{Warum OpenTofu? -- Der empfohlene IaC-Tool}
+  \begin{block}{Hintergrund}
+    HashiCorp hat 2023 die Terraform-Lizenz von Open Source (MPL-2.0) auf BSL
+    gewechselt. Die Community reagierte mit dem Open-Source-Fork \textbf{OpenTofu}.
+  \end{block}
+
+  \vspace{0.3cm}
+  \begin{columns}[t]
+    \column{0.48\textwidth}
+      \begin{itemize}
+        \item \textbf{100\% kostenlos \& Open Source}\\
+              Mozilla Public License 2.0
+        \item \textbf{Identische Syntax wie Terraform}\\
+              Gleiche .tf-Dateien, gleiche Befehle
+        \item \textbf{Linux Foundation Projekt}\\
+              Kein einzelner Anbieter kontrolliert es
+      \end{itemize}
+    \column{0.48\textwidth}
+      \begin{itemize}
+        \item \textbf{Kein Vendor Lock-in}\\
+              Keine erzwungenen Abonnements
+        \item \textbf{Sichere Lizenz}\\
+              Keine BSL-Beschränkungen
+        \item \textbf{Gleicher CLI-Workflow}\\
+              \texttt{tofu init, plan, apply, destroy}
+      \end{itemize}
+  \end{columns}
+\end{frame}
+
+% ── FOLIE 8: PROVIDER ──
+\begin{frame}[fragile]{OpenTofu Grundlagen -- 1/3: Der Provider}
+  \begin{columns}
+    \column{0.5\textwidth}
+      \begin{block}{Was ist ein Provider?}
+        Ein Provider ist ein Plugin, das OpenTofu mit einer Cloud verbindet.
+        Er kommuniziert mit der API der Plattform.
+      \end{block}
+
+      \vspace{0.3cm}
+      \textbf{Beispiele:}
+      \begin{itemize}
+        \item \texttt{aws} -- Amazon Web Services
+        \item \texttt{azurerm} -- Microsoft Azure
+        \item \texttt{google} -- Google Cloud
+        \item \texttt{openstack} -- OpenStack
+      \end{itemize}
+
+    \column{0.48\textwidth}
+      \textbf{Provider konfigurieren:}
+      \begin{lstlisting}[style=hcl]
+terraform {
+  required_providers {
+    aws = {
+      source = "hashicorp/aws"
+    }
+  }
+}
+
+provider "aws" {
+  region = "us-east-1"
+}
+      \end{lstlisting}
+  \end{columns}
+\end{frame}
+
+% ── FOLIE 9: RESSOURCE ──
+\begin{frame}[fragile]{OpenTofu Grundlagen -- 2/3: Die Ressource}
+  \begin{columns}
+    \column{0.5\textwidth}
+      \begin{block}{Was ist eine Ressource?}
+        Eine Ressource ist ein konkretes Objekt in der Cloud -- z.\,B.\ eine
+        VM, ein Netzwerk oder ein Storage-Bucket.
+      \end{block}
+
+      \vspace{0.3cm}
+      \textbf{Erklärung des Codes:}
+      \begin{itemize}
+        \item \texttt{aws\_instance} -- Ressourcentyp (VM)
+        \item \texttt{demo\_instance} -- frei wählbarer Name
+        \item \texttt{ami} -- Betriebssystem-Image
+        \item \texttt{instance\_type} -- Größe der VM
+      \end{itemize}
+
+    \column{0.48\textwidth}
+      \textbf{Beispiel: AWS EC2-Instanz}
+      \begin{lstlisting}[style=hcl]
+resource "aws_instance"
+  "demo_instance" {
+
+  ami = "ami-0c02fb55..."
+  instance_type = "t2.micro"
+
+  associate_public_ip_address
+    = true
+
+  tags = {
+    Name = "OpenTofu-Demo"
+  }
+}
+      \end{lstlisting}
+  \end{columns}
+\end{frame}
+
+% ── FOLIE 10: STATE ──
+\begin{frame}[fragile]{OpenTofu Grundlagen -- 3/3: Der State}
+  \begin{block}{Was ist der State?}
+    OpenTofu speichert nach jedem \texttt{apply} den aktuellen Zustand in
+    \texttt{terraform.tfstate}. Das ist das ``Gedächtnis'' von OpenTofu --
+    es vergleicht Soll vs.\ Ist.
+  \end{block}
+
+  \vspace{0.3cm}
+  \begin{columns}
+    \column{0.3\textwidth}
+      \textbf{main.tf}
+      \begin{lstlisting}[style=hcl]
+resource
+ "aws_instance"
+ "demo" {
+  instance_type
+   = "t2.micro"
+}
+      \end{lstlisting}
+
+    \column{0.05\textwidth}
+      \centering\Large$\rightarrow$
+
+    \column{0.3\textwidth}
+      \textbf{tfstate}
+      \begin{lstlisting}[style=hcl]
+{
+ "resources": [
+  {
+   "type":
+    "aws_instance",
+   "id": "i-abc",
+   "status":
+    "running"
+  }
+ ]
+}
+      \end{lstlisting}
+
+    \column{0.05\textwidth}
+      \centering\Large$\rightarrow$
+
+    \column{0.25\textwidth}
+      \begin{exampleblock}{Ergebnis}
+        OpenTofu weiss: VM läuft bereits. Kein erneutes Erstellen nötig.
+      \end{exampleblock}
+  \end{columns}
+
+  \vspace{0.2cm}
+  \begin{alertblock}{Wichtig}
+    Die .tfstate-Datei niemals manuell bearbeiten!
+  \end{alertblock}
+\end{frame}
+
+% ── FOLIE 11: CLI-WORKFLOW ──
+\begin{frame}[fragile]{Der CLI-Workflow: init $\rightarrow$ plan $\rightarrow$ apply $\rightarrow$ destroy}
+  \begin{enumerate}
+    \item \textbf{\textcolor{accentblue}{\texttt{tofu init}}} -- \textit{Initialisierung}\\
+          Lädt das Provider-Plugin herunter. Einmalig am Anfang ausführen.
+
+    \vspace{0.2cm}
+    \item \textbf{\textcolor{accentblue}{\texttt{tofu plan}}} -- \textit{Planung}\\
+          Zeigt eine Vorschau aller Änderungen. Grün = erstellt, Rot = gelöscht.
+
+    \vspace{0.2cm}
+    \item \textbf{\textcolor{successgreen}{\texttt{tofu apply}}} -- \textit{Ausführen}\\
+          Erstellt oder ändert die Infrastruktur. Bestätigung mit \texttt{yes}.
+
+    \vspace{0.2cm}
+    \item \textbf{\textcolor{errorred}{\texttt{tofu destroy}}} -- \textit{Löschen}\\
+          Löscht alle Ressourcen vollständig. Bestätigung mit \texttt{yes}.
+  \end{enumerate}
+
+  \vspace{0.3cm}
+  \begin{exampleblock}{Tipp}
+    Immer erst \texttt{tofu plan} ausführen und die Ausgabe genau lesen,
+    bevor \texttt{tofu apply} verwendet wird!
+  \end{exampleblock}
+\end{frame}
+
+% ── FOLIE 12: MAIN.TF ──
+\begin{frame}[fragile]{Praxisbeispiel -- Die vollständige main.tf Datei}
+  \begin{columns}
+    \column{0.52\textwidth}
+      \begin{lstlisting}[style=hcl]
+terraform {
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = "~> 5.0"
+    }
+  }
+}
+provider "aws" {
+  region = "us-east-1"
+}
+data "aws_ami" "amazon_linux" {
+  most_recent = true
+  owners      = ["amazon"]
+  filter {
+    name   = "name"
+    values = ["al2023-ami-*-x86_64"]
+  }
+}
+resource "aws_instance" "demo" {
+  ami           = data.aws_ami.amazon_linux.id
+  instance_type = "t2.micro"
+  tags = { Name = "OpenTofu-Demo" }
+}
+output "instance_ip" {
+  value = aws_instance.demo.public_ip
+}
+      \end{lstlisting}
+
+    \column{0.46\textwidth}
+      \small
+      \begin{itemize}
+        \item \texttt{terraform \{\}} -- Provider-Definition
+        \item \texttt{provider \{\}} -- AWS-Konfiguration
+        \item \texttt{data \{\}} -- Sucht automatisch das neueste Amazon Linux Image
+        \item \texttt{resource \{\}} -- Erstellt die EC2-VM
+        \item \texttt{output \{\}} -- Gibt die IP-Adresse aus
+      \end{itemize}
+  \end{columns}
+\end{frame}
+
+% ── FOLIE 13: CREDENTIALS ──
+\begin{frame}[fragile]{Praxisbeispiel -- AWS Credentials konfigurieren}
+  \begin{block}{Schritt 1: Credentials aus dem Learner Lab holen}
+    Im Learner Lab auf \textbf{AWS Details} $\rightarrow$ \textbf{AWS CLI} klicken
+    und den Textblock kopieren.
+  \end{block}
+
+  \vspace{0.3cm}
+  \textbf{Schritt 2: Credentials-Datei erstellen (Linux/Mac)}
+  \begin{lstlisting}[style=bash]
+mkdir -p ~/.aws
+nano ~/.aws/credentials
+  \end{lstlisting}
+
+  \textbf{Schritt 3: Inhalt einfügen}
+  \begin{lstlisting}[style=bash]
+[default]
+aws_access_key_id=ASIA...
+aws_secret_access_key=xyz...
+aws_session_token=...(langer Text)...
+  \end{lstlisting}
+
+  \begin{alertblock}{Wichtig}
+    STRG+O zum Speichern, Enter bestätigen, STRG+X zum Schließen.
+    Die Credentials laufen nach einigen Stunden ab!
+  \end{alertblock}
+\end{frame}
+
+% ── FOLIE 14: DEPLOYMENT ──
+\begin{frame}[fragile]{Praxisbeispiel -- Schritt für Schritt zum Deployment}
+  \begin{enumerate}
+    \item \textbf{Ordner erstellen:}
+          \lstinline[style=bash]|mkdir -p hello-world/aws && cd hello-world/aws|
+
+    \item \textbf{main.tf erstellen:}
+          \lstinline[style=bash]|nano main.tf| $\rightarrow$ Code eintippen $\rightarrow$ STRG+O $\rightarrow$ STRG+X
+
+    \item \textbf{Initialisieren:}
+          \lstinline[style=bash]|tofu init|
+
+    \item \textbf{Vorschau anzeigen:}
+          \lstinline[style=bash]|tofu plan|
+
+    \item \textbf{Instanz erstellen:}
+          \lstinline[style=bash]|tofu apply| $\rightarrow$ \texttt{yes} bestätigen
+
+    \item \textbf{In AWS Console prüfen:}
+          EC2 $\rightarrow$ Instances $\rightarrow$ \textit{OpenTofu-Minimal-Demo}
+
+    \item \textbf{Ressourcen löschen:}
+          \lstinline[style=bash]|tofu destroy| $\rightarrow$ \texttt{yes} bestätigen
+  \end{enumerate}
+
+  \begin{alertblock}{Achtung}
+    Immer \texttt{tofu destroy} am Ende ausführen -- nicht gelöschte Ressourcen
+    verbrauchen das Lab-Budget!
+  \end{alertblock}
+\end{frame}
+
+% ── FOLIE 15: ZUSAMMENFASSUNG ──
+\begin{frame}{Zusammenfassung}
+  \begin{itemize}
+    \item[$\checkmark$] IaC beschreibt Infrastruktur als Konfigurationsdateien
+          statt manuelles Klicken.
+
+    \vspace{0.2cm}
+    \item[$\checkmark$] Vorteile: Reproduzierbarkeit, Versionskontrolle,
+          Automatisierung und Skalierbarkeit.
+
+    \vspace{0.2cm}
+    \item[$\checkmark$] OpenTofu ist der empfohlene Open-Source IaC-Tool --
+          kostenlos, Terraform-kompatibel.
+
+    \vspace{0.2cm}
+    \item[$\checkmark$] Die 3 Kernkonzepte: Provider (Verbindung zur Cloud),
+          Ressource (Objekt), State (Gedächtnis).
+
+    \vspace{0.2cm}
+    \item[$\checkmark$] Workflow: \texttt{tofu init} $\rightarrow$ \texttt{tofu plan}
+          $\rightarrow$ \texttt{tofu apply} $\rightarrow$ \texttt{tofu destroy}.
+
+    \vspace{0.2cm}
+    \item[$\checkmark$] Am Ende immer \texttt{tofu destroy} ausführen!
+  \end{itemize}
+
+  \vspace{0.4cm}
+  \centering\textit{\textcolor{accentblue}{Fragen? Jetzt selbst ausprobieren!}}
+\end{frame}
+
+% ── FOLIE 16: REFERENZEN ──
+\begin{frame}{Referenzen \& Weiterführende Links}
+  \textbf{\textcolor{accentblue}{OpenTofu:}}
+  \begin{itemize}
+    \small
+    \item Website: \href{https://opentofu.org/}{\texttt{https://opentofu.org/}}
+    \item Dokumentation: \href{https://opentofu.org/docs/}{\texttt{https://opentofu.org/docs/}}
+    \item GitHub: \href{https://github.com/opentofu/opentofu}{\texttt{https://github.com/opentofu/opentofu}}
+    \item Registry: \href{https://registry.opentofu.org/}{\texttt{https://registry.opentofu.org/}}
+  \end{itemize}
+
+  \vspace{0.2cm}
+  \textbf{\textcolor{accentblue}{AWS \& Provider:}}
+  \begin{itemize}
+    \small
+    \item AWS Provider: \href{https://registry.terraform.io/providers/hashicorp/aws/latest/docs}{\texttt{registry.terraform.io/providers/hashicorp/aws}}
+    \item EC2 Instanztypen: \href{https://aws.amazon.com/ec2/instance-types/}{\texttt{aws.amazon.com/ec2/instance-types/}}
+    \item Learner Lab: \href{https://awsacademy.instructure.com/}{\texttt{awsacademy.instructure.com}}
+  \end{itemize}
+
+  \vspace{0.2cm}
+  \textbf{\textcolor{accentblue}{IaC Allgemein:}}
+  \begin{itemize}
+    \small
+    \item Was ist IaC?: \href{https://www.redhat.com/de/topics/automation/what-is-infrastructure-as-code-iac}{\texttt{redhat.com -- Was ist IaC?}}
+    \item Terraform Docs: \href{https://developer.hashicorp.com/terraform/docs}{\texttt{developer.hashicorp.com/terraform}}
+    \item Ansible: \href{https://docs.ansible.com/}{\texttt{docs.ansible.com}}
+  \end{itemize}
+\end{frame}
+
+\end{document}
