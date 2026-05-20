@@ -1,0 +1,156 @@
+terraform {
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = "~> 5.0"
+    }
+  }
+}
+
+provider "aws" {
+  region = "us-east-1"
+}
+
+# Aktuellstes Amazon Linux 2023 Image automatisch ermitteln
+data "aws_ami" "amazon_linux" {
+  most_recent = true
+  owners      = ["amazon"]
+  filter {
+    name   = "name"
+    values = ["al2023-ami-*-x86_64"]
+  }
+}
+
+# Eigenen oeffentlichen SSH-Schluessel in AWS hinterlegen
+resource "aws_key_pair" "deployer_key" {
+  key_name   = "iac-schulung-key"
+  # Liest den oeffentlichen Schluessel vom lokalen Dateisystem
+  public_key = file("~/.ssh/id_ed25519.pub")
+}
+
+# Security Group: Deny All -- Allow Specific
+resource "aws_security_group" "hardened_sg" {
+  name        = "hardened-security-group"
+  description = "Gehaertete Security Group: nur SSH (2222) und HTTPS (443)"
+
+  # SSH auf nicht-standardmaessigem Port erlauben
+  ingress {
+    description = "SSH auf Port 2222"
+    from_port   = 2222
+    to_port     = 2222
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
+  # HTTPS erlauben
+  ingress {
+    description = "HTTPS"
+    from_port   = 443
+    to_port     = 443
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
+  # Ausgehender Verkehr: alles erlaubt (fuer Updates etc.)
+  egress {
+    description = "Ausgehender Verkehr erlaubt"
+    from_port   = 0
+    to_port     = 0
+    protocol    = "-1"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
+  tags = {
+    Name = "IaC-Hardened-SG"
+  }
+}
+
+# Gehaertete EC2-Instanz
+resource "aws_instance" "hardened_instance" {
+  ami                         = data.aws_ami.amazon_linux.id
+  instance_type               = "t2.micro"
+  associate_public_ip_address = true
+  key_name                    = aws_key_pair.deployer_key.key_name
+  vpc_security_group_ids      = [aws_security_group.hardened_sg.id]
+
+  # Cloud-Init Skript: wird beim ersten Start automatisch als root ausgefuehrt
+  user_data = <<-EOF
+    #!/bin/bash
+    set -e
+
+    # ========== SSH-HAERTUNG ==========
+    # Root-Login deaktivieren
+    sed -i 's/^#*PermitRootLogin.*/PermitRootLogin no/' \
+      /etc/ssh/sshd_config
+
+    # Passwort-Authentifizierung deaktivieren (nur SSH-Key erlaubt)
+    sed -i 's/^#*PasswordAuthentication.*/PasswordAuthentication no/' \
+      /etc/ssh/sshd_config
+
+    # SSH-Port von 22 auf 2222 aendern
+    sed -i 's/^#*Port .*/Port 2222/' /etc/ssh/sshd_config
+
+    # SSH-Dienst neu starten damit Aenderungen wirksam werden
+    systemctl restart sshd
+
+    # ========== UFW FIREWALL ==========
+    # UFW installieren (Amazon Linux 2023 verwendet dnf)
+    dnf install -y ufw 2>/dev/null || yum install -y ufw
+
+    # Default-Policy: eingehend blockieren, ausgehend erlauben
+    ufw default deny incoming
+    ufw default allow outgoing
+
+    # Nur notwendige Ports freigeben
+    ufw allow 2222/tcp comment 'SSH gehaertet'
+    ufw allow 443/tcp  comment 'HTTPS'
+
+    # UFW ohne interaktive Rueckfrage aktivieren
+    ufw --force enable
+
+    # ========== FAIL2BAN ==========
+    # Fail2Ban installieren
+    dnf install -y fail2ban 2>/dev/null || yum install -y fail2ban
+
+    # Jail-Konfiguration fuer SSH erstellen
+    cat > /etc/fail2ban/jail.local <<'JAIL'
+    [DEFAULT]
+    bantime  = 3600
+    findtime = 600
+    maxretry = 5
+
+    [sshd]
+    enabled  = true
+    port     = 2222
+    logpath  = /var/log/secure
+    maxretry = 5
+    JAIL
+
+    # Fail2Ban beim Systemstart aktivieren und sofort starten
+    systemctl enable fail2ban
+    systemctl start fail2ban
+
+    # ========== AUTOMATISCHE SICHERHEITSUPDATES ==========
+    dnf install -y dnf-automatic 2>/dev/null || true
+    systemctl enable --now dnf-automatic.timer 2>/dev/null || true
+
+    # Abschluss-Log schreiben
+    echo "Haertung abgeschlossen!" >> /var/log/hardening.log
+  EOF
+
+  tags = {
+    Name = "IaC-Hardened-Instance"
+  }
+}
+
+# Oeffentliche IP-Adresse der Instanz ausgeben
+output "instance_ip" {
+  value       = aws_instance.hardened_instance.public_ip
+  description = "Die oeffentliche IP-Adresse der gehaerteten Instanz"
+}
+
+# Fertigen SSH-Befehl ausgeben -- einfach kopieren und ausfuehren
+output "ssh_command" {
+  value       = "ssh -p 2222 ec2-user@${aws_instance.hardened_instance.public_ip}"
+  description = "SSH-Befehl fuer die Verbindung zur gehaerteten Instanz"
+}
