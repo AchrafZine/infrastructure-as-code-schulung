@@ -1,5 +1,8 @@
 notes.md
 secret
+files.txt
+backend.txt
+frontend.txt
 # OpenTofu / Terraform
 .terraform/
 .terraform.lock.hcl
@@ -10,6 +13,24 @@ secret
 crash.log
 override.tf
 override.tf.json
+
+node_modules
+dist
+.angular
+*.log
+.DS_Store
+Thumbs.db
+*.md
+.vscode
+.idea
+
+node_modules
+*.log
+.DS_Store
+Thumbs.db
+*.md
+.vscode
+.idea
 
 # Secrets & Credentials
 *.pem
