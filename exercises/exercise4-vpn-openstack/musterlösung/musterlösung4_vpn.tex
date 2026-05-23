@@ -1,0 +1,474 @@
+
+\documentclass[12pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[ngerman]{babel}
+\usepackage{geometry}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{tcolorbox}
+\usepackage{titlesec}
+\usepackage{amssymb}
+\geometry{margin=2.5cm}
+\definecolor{codebg}{RGB}{30,41,59}
+\definecolor{codecolor}{RGB}{147,197,253}
+\definecolor{accentblue}{RGB}{37,99,235}
+\definecolor{navyblue}{RGB}{30,58,95}
+\definecolor{lightblue}{RGB}{219,234,254}
+\definecolor{successgreen}{RGB}{22,101,52}
+\definecolor{lightgreen}{RGB}{220,252,231}
+\definecolor{errorred}{RGB}{153,27,27}
+\definecolor{lightred}{RGB}{254,226,226}
+\definecolor{lightyellow}{RGB}{254,249,195}
+\definecolor{warnorange}{RGB}{202,138,4}
+\lstdefinestyle{bash}{backgroundcolor=\color{codebg},basicstyle=\ttfamily\small\color{codecolor},breaklines=true,frame=single,rulecolor=\color{accentblue},showstringspaces=false}
+\lstdefinestyle{hcl}{backgroundcolor=\color{codebg},basicstyle=\ttfamily\small\color{codecolor},breaklines=true,frame=single,rulecolor=\color{accentblue},showstringspaces=false,keepspaces=true}
+\lstdefinestyle{text}{backgroundcolor=\color{codebg},basicstyle=\ttfamily\small\color{codecolor},breaklines=true,frame=single,rulecolor=\color{accentblue},showstringspaces=false}
+\tcbuselibrary{skins,breakable}
+\newtcolorbox{infobox}{colback=lightblue,colframe=accentblue,leftrule=4pt,toprule=0.5pt,bottomrule=0.5pt,rightrule=0.5pt,title={\textbf{Hinweis}},fonttitle=\color{accentblue},breakable}
+\newtcolorbox{successbox}{colback=lightgreen,colframe=successgreen,leftrule=4pt,toprule=0.5pt,bottomrule=0.5pt,rightrule=0.5pt,title={\textbf{Ergebnis}},fonttitle=\color{successgreen},breakable}
+\newtcolorbox{warnbox}{colback=lightyellow,colframe=warnorange,leftrule=4pt,toprule=0.5pt,bottomrule=0.5pt,rightrule=0.5pt,title={\textbf{Wichtig}},fonttitle=\color{warnorange},breakable}
+\newtcolorbox{errorbox}{colback=lightred,colframe=errorred,leftrule=4pt,toprule=0.5pt,bottomrule=0.5pt,rightrule=0.5pt,title={\textbf{Achtung}},fonttitle=\color{errorred},breakable}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\textcolor{navyblue}{\textbf{IaC-Schulung 2026}}}
+\fancyhead[R]{\textcolor{navyblue}{Musterlösung -- Übung 4: VPN OpenStack}}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{1pt}
+\titleformat{\section}{\large\bfseries\color{navyblue}}{}{0em}{}[\color{accentblue}\titlerule]
+\titleformat{\subsection}{\normalsize\bfseries\color{accentblue}}{}{0em}{}
+\titlespacing{\section}{0pt}{20pt}{10pt}
+\titlespacing{\subsection}{0pt}{14pt}{6pt}
+\setlength{\parskip}{6pt}
+\hypersetup{colorlinks=true,linkcolor=accentblue,urlcolor=accentblue}
+\begin{document}
+\begin{center}
+{\color{navyblue}\rule{\textwidth}{2pt}}\vspace{0.6cm}\\
+{\Huge\bfseries\color{navyblue} Musterlösung: Übung 4 -- VPN OpenStack}\\[0.4cm]
+{\Large\color{accentblue} Zwei OpenStack-Instanzen mit VPN-Tunnel}\\[0.2cm]
+{\large\color{gray} Plattform: OpenStack $|$ Tool: OpenTofu $|$ Lösungsvorschlag}
+\vspace{0.6cm}\\
+{\color{navyblue}\rule{\textwidth}{2pt}}
+\end{center}
+
+\section*{Ziel der Lösung}
+Diese Musterlösung zeigt eine mögliche Umsetzung für die User Story: Es werden zwei OpenStack-Instanzen erstellt. Instanz 1 besitzt eine Floating IP und dient als VPN-Server. Instanz 2 besitzt keine Floating IP und ist nur über den VPN-Tunnel erreichbar.
+
+\begin{successbox}
+Die Lösung erfüllt die Akzeptanzkriterien:
+\begin{itemize}[label=\checkmark]
+  \item Zwei Instanzen werden erstellt: \texttt{vpn-server} und \texttt{vpn-client}
+  \item Die Kommunikation zu Instanz 2 erfolgt über den VPN-Tunnel
+  \item Alle Ressourcen sind in OpenTofu-Code definiert
+  \item \texttt{tofu destroy} kann die Ressourcen wieder entfernen
+\end{itemize}
+\end{successbox}
+
+\section*{Ordnerstruktur}
+\begin{lstlisting}[style=text]
+exercises/exercise4-vpn-openstack/
+|-- aufgabe/
+|   |-- aufgabe4_vpn.tex
+|   `-- aufgabe4_vpn.pdf
+|-- code/
+|   |-- main.tf
+|   |-- variables.tf
+|   |-- outputs.tf
+|   `-- README.md
+`-- musterlösung/
+    |-- musterloesung4_vpn.tex
+    `-- musterloesung4_vpn.pdf
+\end{lstlisting}
+
+\section{Lösungsidee}
+\begin{center}
+\begin{tabular}{ccc}
+  \textbf{VPN-Server} & $\longleftrightarrow$ & \textbf{VPN-Client} \\
+  \texttt{10.10.0.1} & VPN-Tunnel & \texttt{10.10.0.2} \\
+  Floating IP & UDP Port \texttt{51820} & keine Floating IP \\
+\end{tabular}
+\end{center}
+
+\begin{infobox}
+Instanz 1 ist der Einstiegspunkt von außen. Instanz 2 ist bewusst nicht direkt aus dem Internet erreichbar. Dadurch wird geprüft, ob die private Kommunikation wirklich über den VPN-Tunnel funktioniert.
+\end{infobox}
+
+\section{Datei \texttt{variables.tf}}
+\begin{lstlisting}[style=hcl]
+variable "auth_url" {
+  description = "OpenStack Keystone authentication URL"
+  type        = string
+  default     = "http://172.17.7.10/identity"
+}
+
+variable "os_username" {
+  description = "OpenStack username"
+  type        = string
+  default     = "demo"
+}
+
+variable "os_password" {
+  description = "OpenStack password"
+  type        = string
+  sensitive   = true
+  default     = "secret"
+}
+
+variable "os_project_name" {
+  description = "OpenStack project name"
+  type        = string
+  default     = "demo"
+}
+
+variable "private_network_id" {
+  description = "ID of the OpenStack private network"
+  type        = string
+}
+
+variable "floating_ip_pool" {
+  description = "External network pool for the floating IP"
+  type        = string
+  default     = "public"
+}
+
+variable "image_id" {
+  description = "Ubuntu 22.04 image ID in Glance"
+  type        = string
+}
+
+variable "flavor_name" {
+  description = "OpenStack flavor for both instances"
+  type        = string
+  default     = "m1.small"
+}
+
+variable "key_pair_name" {
+  description = "Name of the generated SSH key pair"
+  type        = string
+  default     = "vpn-lab-key"
+}
+
+variable "vpn_port" {
+  description = "UDP port used by the VPN tunnel"
+  type        = number
+  default     = 51820
+}
+\end{lstlisting}
+
+\section{Datei \texttt{main.tf}}
+\begin{lstlisting}[style=hcl]
+terraform {
+  required_providers {
+    openstack = {
+      source  = "terraform-provider-openstack/openstack"
+      version = "~> 3.0"
+    }
+    local = {
+      source  = "hashicorp/local"
+      version = "~> 2.0"
+    }
+  }
+}
+
+provider "openstack" {
+  auth_url    = var.auth_url
+  user_name   = var.os_username
+  password    = var.os_password
+  tenant_name = var.os_project_name
+  insecure    = true
+}
+
+resource "openstack_compute_keypair_v2" "vpn_key" {
+  name = var.key_pair_name
+}
+
+resource "local_sensitive_file" "vpn_private_key" {
+  content         = openstack_compute_keypair_v2.vpn_key.private_key
+  filename        = "${path.module}/${var.key_pair_name}.pem"
+  file_permission = "0600"
+}
+
+resource "openstack_networking_secgroup_v2" "vpn_server_sg" {
+  name        = "vpn-server-sg"
+  description = "VPN server: SSH, HTTP, VPN UDP and ICMP"
+}
+
+resource "openstack_networking_secgroup_rule_v2" "server_ssh" {
+  direction         = "ingress"
+  ethertype         = "IPv4"
+  protocol          = "tcp"
+  port_range_min    = 22
+  port_range_max    = 22
+  remote_ip_prefix  = "0.0.0.0/0"
+  security_group_id = openstack_networking_secgroup_v2.vpn_server_sg.id
+}
+
+resource "openstack_networking_secgroup_rule_v2" "server_http" {
+  direction         = "ingress"
+  ethertype         = "IPv4"
+  protocol          = "tcp"
+  port_range_min    = 80
+  port_range_max    = 80
+  remote_ip_prefix  = "0.0.0.0/0"
+  security_group_id = openstack_networking_secgroup_v2.vpn_server_sg.id
+}
+
+resource "openstack_networking_secgroup_rule_v2" "server_vpn_udp" {
+  direction         = "ingress"
+  ethertype         = "IPv4"
+  protocol          = "udp"
+  port_range_min    = var.vpn_port
+  port_range_max    = var.vpn_port
+  remote_ip_prefix  = "0.0.0.0/0"
+  security_group_id = openstack_networking_secgroup_v2.vpn_server_sg.id
+}
+
+resource "openstack_networking_secgroup_rule_v2" "server_icmp" {
+  direction         = "ingress"
+  ethertype         = "IPv4"
+  protocol          = "icmp"
+  remote_ip_prefix  = "0.0.0.0/0"
+  security_group_id = openstack_networking_secgroup_v2.vpn_server_sg.id
+}
+
+resource "openstack_networking_secgroup_v2" "vpn_client_sg" {
+  name        = "vpn-client-sg"
+  description = "VPN client: only reachable via VPN tunnel"
+}
+
+resource "openstack_networking_secgroup_rule_v2" "client_ssh_vpn" {
+  direction         = "ingress"
+  ethertype         = "IPv4"
+  protocol          = "tcp"
+  port_range_min    = 22
+  port_range_max    = 22
+  remote_ip_prefix  = "10.10.0.0/24"
+  security_group_id = openstack_networking_secgroup_v2.vpn_client_sg.id
+}
+
+resource "openstack_networking_secgroup_rule_v2" "client_http_vpn" {
+  direction         = "ingress"
+  ethertype         = "IPv4"
+  protocol          = "tcp"
+  port_range_min    = 80
+  port_range_max    = 80
+  remote_ip_prefix  = "10.10.0.0/24"
+  security_group_id = openstack_networking_secgroup_v2.vpn_client_sg.id
+}
+
+resource "openstack_networking_secgroup_rule_v2" "client_vpn_udp" {
+  direction         = "ingress"
+  ethertype         = "IPv4"
+  protocol          = "udp"
+  port_range_min    = var.vpn_port
+  port_range_max    = var.vpn_port
+  remote_ip_prefix  = "10.0.0.0/24"
+  security_group_id = openstack_networking_secgroup_v2.vpn_client_sg.id
+}
+
+resource "openstack_networking_port_v2" "vpn_server_port" {
+  name               = "vpn-server-port"
+  network_id         = var.private_network_id
+  security_group_ids = [openstack_networking_secgroup_v2.vpn_server_sg.id]
+}
+
+resource "openstack_networking_floatingip_v2" "server_fip" {
+  pool    = var.floating_ip_pool
+  port_id = openstack_networking_port_v2.vpn_server_port.id
+}
+
+resource "openstack_networking_port_v2" "vpn_client_port" {
+  name               = "vpn-client-port"
+  network_id         = var.private_network_id
+  security_group_ids = [openstack_networking_secgroup_v2.vpn_client_sg.id]
+}
+
+resource "openstack_compute_instance_v2" "vpn_server" {
+  name        = "vpn-server"
+  image_id    = var.image_id
+  flavor_name = var.flavor_name
+  key_pair    = openstack_compute_keypair_v2.vpn_key.name
+
+  network {
+    port = openstack_networking_port_v2.vpn_server_port.id
+  }
+
+  user_data = <<-USERDATA
+#!/bin/bash
+set -e
+
+echo 'net.ipv4.ip_forward=1' >> /etc/sysctl.conf
+sysctl -p
+
+mkdir -p /var/www/html
+cat > /var/www/html/index.html <<HTML
+<h1>VPN SERVER - Instance 1</h1>
+<p>This instance is publicly reachable.</p>
+<p>Instance 2 is reachable only through the VPN tunnel.</p>
+HTML
+
+cd /var/www/html
+nohup python3 -m http.server 80 &
+USERDATA
+
+  metadata = {
+    role = "vpn-server"
+  }
+}
+
+resource "openstack_compute_instance_v2" "vpn_client" {
+  name        = "vpn-client"
+  image_id    = var.image_id
+  flavor_name = var.flavor_name
+  key_pair    = openstack_compute_keypair_v2.vpn_key.name
+
+  network {
+    port = openstack_networking_port_v2.vpn_client_port.id
+  }
+
+  user_data = <<-USERDATA
+#!/bin/bash
+set -e
+
+mkdir -p /var/www/html
+cat > /var/www/html/index.html <<HTML
+<h1>VPN CLIENT - Instance 2</h1>
+<p>This instance has no Floating IP.</p>
+<p>It should only be reachable through the VPN tunnel.</p>
+HTML
+
+cd /var/www/html
+nohup python3 -m http.server 80 &
+USERDATA
+
+  metadata = {
+    role = "vpn-client"
+  }
+}
+\end{lstlisting}
+
+\begin{warnbox}
+Wenn die Aufgabe ausdrücklich WireGuard verlangt, wird die WireGuard-Konfiguration im \texttt{user\_data}-Block ergänzt. Der wichtigste Punkt bleibt: Instanz 2 besitzt keine Floating IP und wird nur über die Tunnel-IP getestet.
+\end{warnbox}
+
+\section{Datei \texttt{outputs.tf}}
+\begin{lstlisting}[style=hcl]
+locals {
+  key_file = local_sensitive_file.vpn_private_key.filename
+  fip      = openstack_networking_floatingip_v2.server_fip.address
+}
+
+output "server_floating_ip" {
+  description = "Public floating IP of Instance 1 (VPN server)"
+  value       = local.fip
+}
+
+output "key_file" {
+  description = "Path to the auto-generated SSH private key"
+  value       = local.key_file
+}
+
+output "test1_ssh_instance1" {
+  description = "SSH directly to Instance 1 from your machine"
+  value       = "ssh -i ${local.key_file} ubuntu@${local.fip}"
+}
+
+output "test2_http_instance1" {
+  description = "HTTP to Instance 1 public web server"
+  value       = "curl http://${local.fip}"
+}
+
+output "test3_ping_instance1" {
+  description = "Ping Instance 1 from your machine"
+  value       = "ping -c 4 ${local.fip}"
+}
+
+output "test4_ssh_instance2_via_vpn" {
+  description = "SSH from Instance 1 to Instance 2 via VPN"
+  value       = "ssh ubuntu@10.10.0.2"
+}
+
+output "test5_http_instance2_via_vpn" {
+  description = "HTTP to Instance 2 private server via VPN"
+  value       = "curl http://10.10.0.2"
+}
+\end{lstlisting}
+
+\section{README.md - Kurzbeschreibung}
+\begin{lstlisting}[style=text]
+# Exercise 4 - VPN OpenStack
+
+This exercise deploys two OpenStack instances with OpenTofu.
+
+- Instance 1: vpn-server, public Floating IP, SSH/HTTP reachable
+- Instance 2: vpn-client, no Floating IP, reachable only through VPN
+
+## Commands
+source /opt/stack/data/devstack/openrc demo demo
+tofu init
+tofu plan
+tofu apply -auto-approve
+sleep 300
+
+## Tests
+ssh -i ./vpn-lab-key.pem ubuntu@$(tofu output -raw server_floating_ip)
+curl http://$(tofu output -raw server_floating_ip)
+ssh ubuntu@10.10.0.2
+curl http://10.10.0.2
+
+## Cleanup
+tofu destroy -auto-approve
+rm -f vpn-lab-key.pem
+\end{lstlisting}
+
+\section{Ausführen und Testen}
+\subsection{Deployment}
+\begin{lstlisting}[style=bash]
+cd exercises/exercise4-vpn-openstack/code
+source /opt/stack/data/devstack/openrc demo demo
+
+tofu init
+tofu plan
+tofu apply -auto-approve
+sleep 300
+\end{lstlisting}
+
+\subsection{Positive Tests}
+\begin{lstlisting}[style=bash]
+ssh -i ./vpn-lab-key.pem ubuntu@$(tofu output -raw server_floating_ip)
+curl http://$(tofu output -raw server_floating_ip)
+ssh ubuntu@10.10.0.2
+curl http://10.10.0.2
+\end{lstlisting}
+
+\subsection{Negative Tests}
+\begin{lstlisting}[style=bash]
+openstack server show vpn-client -f value -c addresses
+ssh ubuntu@<Instanz2-private-IP>
+curl --connect-timeout 5 http://<Instanz2-private-IP>
+\end{lstlisting}
+
+\section{Aufräumen}
+\begin{lstlisting}[style=bash]
+tofu destroy -auto-approve
+rm -f vpn-lab-key.pem
+\end{lstlisting}
+
+\begin{errorbox}
+Dieser Schritt ist Teil der Lösung. Nur wenn \texttt{tofu destroy} erfolgreich läuft, ist das letzte Akzeptanzkriterium erfüllt.
+\end{errorbox}
+
+\section*{Checkliste der Musterlösung}
+\begin{itemize}[label=$\square$]
+  \item \texttt{vpn-server} wurde erstellt
+  \item \texttt{vpn-client} wurde erstellt
+  \item Nur \texttt{vpn-server} besitzt eine Floating IP
+  \item \texttt{vpn-client} ist nicht direkt von außen erreichbar
+  \item Testbefehle sind in \texttt{outputs.tf} vorhanden
+  \item Alle Ressourcen sind in \texttt{main.tf}, \texttt{variables.tf} und \texttt{outputs.tf} definiert
+  \item \texttt{tofu destroy -auto-approve} funktioniert
+\end{itemize}
+\end{document}

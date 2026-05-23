@@ -1,0 +1,575 @@
+ \documentclass[12pt, a4paper]{article}
+
+% ── Packages ──────────────────────────────────────────────────────────────────
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[ngerman]{babel}
+\usepackage{geometry}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{mdframed}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{hyperref}
+\usepackage{fontawesome5}
+\usepackage{tcolorbox}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{parskip}
+
+\tcbuselibrary{skins, breakable, listings}
+
+% ── Seitenränder ──────────────────────────────────────────────────────────────
+\geometry{
+  top=2.5cm, bottom=2.5cm,
+  left=2.5cm, right=2.5cm
+}
+
+% ── Farben ────────────────────────────────────────────────────────────────────
+\definecolor{primary}{HTML}{2C3E50}
+\definecolor{accent}{HTML}{2980B9}
+\definecolor{success}{HTML}{27AE60}
+\definecolor{warning}{HTML}{E67E22}
+\definecolor{danger}{HTML}{E74C3C}
+\definecolor{lightgray}{HTML}{F5F6FA}
+\definecolor{codebg}{HTML}{1E2A38}
+\definecolor{codecomment}{HTML}{7F8C8D}
+\definecolor{codestring}{HTML}{2ECC71}
+\definecolor{codekeyword}{HTML}{3498DB}
+\definecolor{codenumber}{HTML}{E74C3C}
+\definecolor{bordercolor}{HTML}{BDC3C7}
+\definecolor{noteblue}{HTML}{EBF5FB}
+\definecolor{noteblueborder}{HTML}{2980B9}
+\definecolor{warningyellow}{HTML}{FEF9E7}
+\definecolor{warningborder}{HTML}{F39C12}
+\definecolor{successgreen}{HTML}{EAFAF1}
+\definecolor{successborder}{HTML}{27AE60}
+\definecolor{dangered}{HTML}{FDEDEC}
+\definecolor{dangerborder}{HTML}{E74C3C}
+
+% ── Hyperref ──────────────────────────────────────────────────────────────────
+\hypersetup{
+  colorlinks=true,
+  linkcolor=accent,
+  urlcolor=accent,
+  pdftitle={IaC-Schulung – Übung 0: Installation und erster OpenTofu-Test},
+  pdfauthor={Hochschule Worms},
+}
+
+% ── Kopf- und Fußzeile ────────────────────────────────────────────────────────
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\textcolor{primary}{\textbf{IaC-Schulung}} \textcolor{bordercolor}{|} \small OpenStack \& OpenTofu}
+\fancyhead[R]{\small\textcolor{codecomment}{Hochschule Worms}}
+\fancyfoot[C]{\small\textcolor{codecomment}{\thepage}}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{bordercolor}\leaders\hrule height \headrulewidth\hfill}}
+
+% ── Abschnittstitel ───────────────────────────────────────────────────────────
+\titleformat{\section}
+  {\Large\bfseries\color{primary}}
+  {\thesection}{1em}{}
+  [\vspace{-0.3em}\textcolor{accent}{\rule{\linewidth}{1.5pt}}]
+
+\titleformat{\subsection}
+  {\large\bfseries\color{primary}}
+  {\thesubsection}{1em}{}
+
+\titleformat{\subsubsection}
+  {\normalsize\bfseries\color{accent}}
+  {\thesubsubsection}{1em}{}
+
+% ── Code-Listing-Stil (HCL / Terraform) ──────────────────────────────────────
+\lstdefinelanguage{HCL}{
+  keywords={terraform, provider, resource, data, output, variable,
+            module, locals, required_providers, required_version,
+            source, version, description, value, type, default,
+            most_recent, name, image_id, flavor_name, network,
+            metadata},
+  keywordstyle=\color{codekeyword}\bfseries,
+  sensitive=true,
+  comment=[l]{\#},
+  commentstyle=\color{codecomment}\itshape,
+  stringstyle=\color{codestring},
+  morestring=[b]",
+  morestring=[b]',
+  numberstyle=\tiny\color{codenumber},
+}
+
+\lstdefinestyle{hclstyle}{
+  language=HCL,
+  backgroundcolor=\color{codebg},
+  basicstyle=\ttfamily\small\color{white},
+  keywordstyle=\color{codekeyword}\bfseries,
+  commentstyle=\color{codecomment}\itshape,
+  stringstyle=\color{codestring},
+  numberstyle=\tiny\color{codenumber},
+  numbers=left,
+  numbersep=10pt,
+  frame=none,
+  breaklines=true,
+  breakatwhitespace=false,
+  tabsize=2,
+  showstringspaces=false,
+  xleftmargin=15pt,
+  xrightmargin=5pt,
+  aboveskip=0pt,
+  belowskip=0pt,
+}
+
+\lstdefinestyle{bashstyle}{
+  backgroundcolor=\color{codebg},
+  basicstyle=\ttfamily\small\color{white},
+  keywordstyle=\color{codekeyword}\bfseries,
+  commentstyle=\color{codecomment}\itshape,
+  stringstyle=\color{codestring},
+  numberstyle=\tiny\color{codenumber},
+  frame=none,
+  breaklines=true,
+  breakatwhitespace=false,
+  tabsize=2,
+  showstringspaces=false,
+  xleftmargin=15pt,
+  xrightmargin=5pt,
+  aboveskip=0pt,
+  belowskip=0pt,
+}
+
+% ── tcolorbox-Stile ───────────────────────────────────────────────────────────
+\tcbset{
+  codeblock/.style={
+    enhanced, breakable,
+    colback=codebg, colframe=accent,
+    boxrule=0.5pt, arc=4pt,
+    top=8pt, bottom=8pt, left=4pt, right=4pt,
+    fontupper=\ttfamily\small\color{white},
+  },
+  notebox/.style={
+    enhanced, breakable,
+    colback=noteblue, colframe=noteblueborder,
+    boxrule=0pt, leftrule=4pt, arc=2pt,
+    top=8pt, bottom=8pt, left=10pt, right=10pt,
+  },
+  warningbox/.style={
+    enhanced, breakable,
+    colback=warningyellow, colframe=warningborder,
+    boxrule=0pt, leftrule=4pt, arc=2pt,
+    top=8pt, bottom=8pt, left=10pt, right=10pt,
+  },
+  successbox/.style={
+    enhanced, breakable,
+    colback=successgreen, colframe=successborder,
+    boxrule=0pt, leftrule=4pt, arc=2pt,
+    top=8pt, bottom=8pt, left=10pt, right=10pt,
+  },
+  dangerbox/.style={
+    enhanced, breakable,
+    colback=dangered, colframe=dangerborder,
+    boxrule=0pt, leftrule=4pt, arc=2pt,
+    top=8pt, bottom=8pt, left=10pt, right=10pt,
+  },
+  taskbox/.style={
+    enhanced, breakable,
+    colback=lightgray, colframe=primary,
+    boxrule=0.5pt, arc=4pt,
+    top=10pt, bottom=10pt, left=12pt, right=12pt,
+  },
+}
+
+% ── Hilfsbefehle ──────────────────────────────────────────────────────────────
+\newcommand{\cmd}[1]{\colorbox{codebg}{\texttt{\textcolor{codestring}{#1}}}}
+\newcommand{\file}[1]{\texttt{\textcolor{accent}{#1}}}
+\newcommand{\badge}[2]{%
+  \colorbox{#1}{\textcolor{white}{\small\textbf{#2}}}%
+}
+\newcommand{\aufgabe}[2]{%
+  \begin{tcolorbox}[taskbox,
+    title={\faClipboardList\quad Aufgabe #1},
+    fonttitle=\bfseries\color{white},
+    colbacktitle=primary, colframe=primary,
+    attach boxed title to top left={yshift=-2mm, xshift=6mm},
+    boxed title style={colback=primary, colframe=primary, arc=2pt},
+  ]
+  #2
+  \end{tcolorbox}%
+}
+
+% ─────────────────────────────────────────────────────────────────────────────
+\begin{document}
+
+% ── Titelseite ────────────────────────────────────────────────────────────────
+\begin{titlepage}
+  \pagecolor{primary}
+  \color{white}
+  \vspace*{2cm}
+
+  \begin{center}
+    {\fontsize{11}{13}\selectfont\textcolor{accent!70!white}{\textbf{IaC-SCHULUNG — ÜBUNG 0}}}
+
+    \vspace{0.8cm}
+
+    {\fontsize{28}{34}\selectfont\bfseries
+      Installation \&\\ Erster OpenTofu-Test}
+
+    \vspace{0.5cm}
+    {\fontsize{16}{20}\selectfont\textcolor{accent!80!white}
+      {Eine \texttt{local\_file}-Ressource mit OpenTofu erstellen}}
+
+    \vspace{2cm}
+    \textcolor{bordercolor}{\rule{8cm}{0.5pt}}
+    \vspace{1cm}
+
+    \begin{tabular}{ll}
+      \textcolor{codecomment}{Technologien:}  & OpenTofu \quad HCL \quad Terminal \\[4pt]
+      \textcolor{codecomment}{Schwierigkeit:} & \textcolor{success}{\faCircle}\ \textcolor{bordercolor}{\faCircle}\ \textcolor{bordercolor}{\faCircle}\ \textcolor{bordercolor}{\faCircle}\ \textcolor{bordercolor}{\faCircle}\quad Einsteiger \\[4pt]
+      \textcolor{codecomment}{Kategorie:}     & Infrastructure as Code (IaC) \\
+    \end{tabular}
+
+    \vspace{2.5cm}
+    \textcolor{bordercolor}{\rule{8cm}{0.5pt}}
+    \vspace{0.8cm}
+
+   
+  \end{center}
+  \vfill
+\end{titlepage}
+\pagecolor{white}
+\color{black}
+
+% ── Inhaltsverzeichnis ────────────────────────────────────────────────────────
+\tableofcontents
+\newpage
+
+% ═════════════════════════════════════════════════════════════════════════════
+\section{Überblick und Lernziele}
+% ═════════════════════════════════════════════════════════════════════════════
+
+\subsection{User Story}
+
+\begin{tcolorbox}[
+  enhanced,
+  colback=lightgray, colframe=bordercolor,
+  boxrule=0.5pt, arc=4pt,
+  top=12pt, bottom=12pt, left=14pt, right=14pt,
+]
+  \textit{„Als Schulungsteilnehmer möchte ich eine Schritt-für-Schritt-Anleitung,
+  um OpenTofu zu installieren und einen einfachen \texttt{local\_file}-Resource zu erstellen,
+  damit ich die Grundlagen des IaC-Workflows verstehe, bevor ich echte Cloud-Infrastruktur provisioniere."}
+\end{tcolorbox}
+
+\vspace{0.5em}
+
+\subsection{Was du in dieser Übung lernst}
+
+\begin{itemize}[leftmargin=1.5em, itemsep=4pt]
+  \item[\textcolor{accent}{\faCheck}] OpenTofu auf deinem Betriebssystem installieren und die Installation verifizieren
+  \item[\textcolor{accent}{\faCheck}] Den grundlegenden IaC-Workflow \cmd{tofu init} $\to$ \cmd{tofu plan} $\to$ \cmd{tofu apply} \textbf{in der Praxis} anwenden
+  \item[\textcolor{accent}{\faCheck}] Eine einfache \texttt{local\_file}-Ressource in HCL definieren
+  \item[\textcolor{accent}{\faCheck}] Den Unterschied zwischen \texttt{plan} (Vorschau) und \texttt{apply} (Ausführung) verstehen
+  \item[\textcolor{accent}{\faCheck}] Mit \cmd{tofu destroy} erstellte Ressourcen sauber wieder entfernen
+\end{itemize}
+
+\begin{tcolorbox}[notebox]
+  \textbf{\textcolor{accent}{\faInfoCircle\quad Warum \texttt{local\_file} als Einstieg?}} Diese Ressource erstellt einfach eine Datei auf deinem lokalen Rechner — kein Cloud-Account, keine Credentials, kein Netzwerk erforderlich. Perfekt, um den OpenTofu-Workflow zu verstehen, bevor echte Infrastruktur ins Spiel kommt.
+\end{tcolorbox}
+
+% ═════════════════════════════════════════════════════════════════════════════
+\section{Voraussetzungen}
+% ═════════════════════════════════════════════════════════════════════════════
+
+\begin{tcolorbox}[warningbox]
+  \textbf{\textcolor{warning}{\faExclamationTriangle\quad Wichtig:}} Stelle sicher, dass alle Voraussetzungen erfüllt sind, bevor du mit der Übung beginnst.
+\end{tcolorbox}
+
+\vspace{0.5em}
+
+\begin{tabular}{>{\bfseries}p{4cm} p{10cm}}
+  \toprule
+  \textbf{Voraussetzung} & \textbf{Details} \\
+  \midrule
+  Betriebssystem & Windows 10/11, Linux (Ubuntu 22.04+) oder macOS \\[6pt]
+  Terminal & Bash, Zsh oder PowerShell mit Administratorrechten \\[6pt]
+  Internetverbindung & Für den Download des OpenTofu-Installers \\[6pt]
+  Grundkenntnisse & Grundlegende Terminal-Kenntnisse (Verzeichnisse wechseln, Dateien erstellen) \\
+  \bottomrule
+\end{tabular}
+
+% ═════════════════════════════════════════════════════════════════════════════
+\section{Konzepte verstehen}
+% ═════════════════════════════════════════════════════════════════════════════
+
+\subsection{Was ist Infrastructure as Code (IaC)?}
+
+Infrastructure as Code bedeutet, dass Infrastruktur nicht manuell konfiguriert wird, sondern als \textbf{Code definiert}, versioniert und automatisch ausgeführt wird. Statt per Klick in einer Web-Oberfläche beschreibst du \textit{was} existieren soll — das Tool kümmert sich um das \textit{Wie}.
+
+\begin{tabular}{>{\bfseries}p{4cm} p{9.5cm}}
+  \toprule
+  Manuell & IaC \\
+  \midrule
+  Klicks in einer GUI & Code in \file{.tf}-Dateien \\[4pt]
+  Schwer reproduzierbar & Jederzeit identisch wiederholbar \\[4pt]
+  Keine Versionierung & Vollständige Git-Historie \\[4pt]
+  Fehleranfällig & Konsistent und automatisiert \\
+  \bottomrule
+\end{tabular}
+
+\subsection{Was ist OpenTofu?}
+
+OpenTofu ist ein \textbf{Open-Source-IaC-Tool} (Community-Fork von HashiCorp Terraform). Es liest \file{.tf}-Dateien in der Sprache HCL (HashiCorp Configuration Language) und kann damit Ressourcen bei Cloud-Providern (AWS, OpenStack, …) \textbf{oder lokal} erstellen, ändern und löschen.
+
+\textbf{Der Workflow:}
+
+\begin{center}
+\begin{tabular}{ccccccc}
+  \badge{accent}{init} & $\longrightarrow$ & \badge{accent}{plan} & $\longrightarrow$ & \badge{success}{apply} & $\longrightarrow$ & \badge{danger}{destroy} \\[4pt]
+  \small Provider laden & & \small Vorschau & & \small Erstellen & & \small Löschen
+\end{tabular}
+\end{center}
+
+\subsection{Was ist eine \texttt{local\_file}-Ressource?}
+
+Der \texttt{hashicorp/local}-Provider stellt Ressourcen bereit, die direkt auf dem lokalen Dateisystem arbeiten. \texttt{local\_file} erstellt eine einfache Textdatei mit einem definierten Inhalt. Sie ist ideal als erste Übung, weil:
+
+\begin{itemize}[leftmargin=1.5em, itemsep=3pt]
+  \item kein Cloud-Provider konfiguriert werden muss
+  \item das Ergebnis sofort sichtbar ist
+  \item der Workflow identisch zu echten Cloud-Ressourcen ist
+\end{itemize}
+
+% ═════════════════════════════════════════════════════════════════════════════
+\section{Teil 1 — OpenTofu installieren}
+% ═════════════════════════════════════════════════════════════════════════════
+
+\aufgabe{1 — Installation}{
+  Installiere OpenTofu auf deinem Betriebssystem und verifiziere die Installation.
+  Die offizielle Installationsdokumentation findest du unter:
+  \href{https://opentofu.org/docs/intro/install/}{\texttt{https://opentofu.org/docs/intro/install/}}
+}
+
+\vspace{0.5em}
+
+\subsubsection{Linux / Ubuntu}
+
+\begin{tcolorbox}[codeblock]
+\begin{lstlisting}[style=bashstyle]
+# Offizielle Installationsmethode (apt)
+curl --proto '=https' --tlsv1.2 -fsSL \
+  https://get.opentofu.org/install-opentofu.sh \
+  | sudo bash -s -- --install-method deb
+\end{lstlisting}
+\end{tcolorbox}
+
+\subsubsection{macOS}
+
+\begin{tcolorbox}[codeblock]
+\begin{lstlisting}[style=bashstyle]
+brew install opentofu
+\end{lstlisting}
+\end{tcolorbox}
+
+\subsubsection{Windows (Chocolatey)}
+
+\begin{tcolorbox}[codeblock]
+\begin{lstlisting}[style=bashstyle]
+choco install opentofu
+\end{lstlisting}
+\end{tcolorbox}
+
+\subsubsection{Installation verifizieren}
+
+Nach der Installation: öffne ein neues Terminal und führe folgenden Befehl aus.
+
+\begin{tcolorbox}[codeblock]
+\begin{lstlisting}[style=bashstyle]
+tofu --version
+\end{lstlisting}
+\end{tcolorbox}
+
+\begin{tcolorbox}[notebox]
+  \textbf{\textcolor{accent}{\faInfoCircle\quad Erwartete Ausgabe:}} Die Versionsnummer sollte \texttt{OpenTofu v1.x.x} oder höher anzeigen. Falls der Befehl nicht gefunden wird, prüfe ob das Terminal neu gestartet wurde.
+\end{tcolorbox}
+
+% ═════════════════════════════════════════════════════════════════════════════
+\section{Teil 2 — Erste \texttt{local\_file}-Ressource}
+% ═════════════════════════════════════════════════════════════════════════════
+
+\aufgabe{2 — Projektstruktur anlegen}{
+  Erstelle das Verzeichnis \file{exercises/exercise0/} in deinem \file{iac-schulung}-Repository und wechsle in dieses Verzeichnis.
+}
+
+\vspace{0.5em}
+
+\begin{tcolorbox}[warningbox]
+  \textbf{\textcolor{warning}{\faExclamationTriangle\quad Hinweis zur Struktur:}} Alle Dateien dieser Übung sollen unter \file{exercises/exercise0/} abgelegt werden, nicht im Root-Verzeichnis des Repositories.
+\end{tcolorbox}
+
+\vspace{1em}
+
+\aufgabe{3 — \texttt{main.tf} erstellen}{
+  Erstelle die Datei \file{exercises/exercise0/main.tf} mit folgenden Anforderungen:
+
+  \begin{itemize}[leftmargin=1.5em, itemsep=4pt]
+    \item Deklariere den \textbf{Provider} \texttt{hashicorp/local} in Version \texttt{\textasciitilde> 2.0} im \texttt{terraform}-Block
+    \item Erstelle eine \textbf{Ressource} vom Typ \texttt{local\_file} mit dem Namen \texttt{hello\_iac}
+    \item Die Datei soll unter dem Pfad \texttt{hello\_iac.txt} im selben Verzeichnis gespeichert werden
+    \item Der Dateiinhalt soll \texttt{Hello IaC} sein
+    \item Definiere einen \textbf{Output} \texttt{file\_path}, der den Pfad der erstellten Datei ausgibt
+  \end{itemize}
+}
+
+\vspace{0.5em}
+
+\begin{tcolorbox}[notebox]
+  \textbf{\textcolor{accent}{\faBook\quad Hilfreich:}} Die Dokumentation der \texttt{local\_file}-Ressource findest du unter:\\
+  \href{https://registry.terraform.io/providers/hashicorp/local/latest/docs/resources/file}{\small\texttt{https://registry.terraform.io/providers/hashicorp/local/latest/docs/resources/file}}
+\end{tcolorbox}
+
+\vspace{1em}
+
+\aufgabe{4 — OpenTofu initialisieren}{
+  Führe \cmd{tofu init} im Verzeichnis \file{exercises/exercise0/} aus.
+
+  \begin{itemize}[leftmargin=1.5em, itemsep=3pt]
+    \item Was passiert bei \texttt{tofu init}? Beschreibe es in eigenen Worten.
+    \item Welche Datei oder welches Verzeichnis wurde neu erstellt?
+  \end{itemize}
+}
+
+\vspace{1em}
+
+\aufgabe{5 — Plan prüfen}{
+  Führe \cmd{tofu plan} aus und analysiere die Ausgabe.
+
+  \begin{itemize}[leftmargin=1.5em, itemsep=3pt]
+    \item Was wird laut Plan erstellt? (Anzahl der Ressourcen)
+    \item Was bedeutet das \texttt{+}-Symbol in der Ausgabe?
+    \item Wurde die Datei \file{hello\_iac.txt} schon erstellt? Warum (nicht)?
+  \end{itemize}
+}
+
+\vspace{1em}
+
+\aufgabe{6 — Infrastruktur erstellen}{
+  Führe \cmd{tofu apply} aus und bestätige mit \texttt{yes}.
+
+  \begin{itemize}[leftmargin=1.5em, itemsep=3pt]
+    \item Überprüfe danach, ob die Datei \file{hello\_iac.txt} im Verzeichnis existiert
+    \item Lese den Inhalt der Datei aus — ist er korrekt?
+    \item Was zeigt \cmd{tofu output} an?
+  \end{itemize}
+}
+
+\vspace{1em}
+
+\aufgabe{7 — Ressourcen löschen}{
+  Führe \cmd{tofu destroy} aus und bestätige mit \texttt{yes}.
+
+  \begin{itemize}[leftmargin=1.5em, itemsep=3pt]
+    \item Existiert die Datei \file{hello\_iac.txt} danach noch?
+    \item Was passiert mit der Datei \file{terraform.tfstate}?
+  \end{itemize}
+}
+
+\vspace{1em}
+
+\aufgabe{8 — Code in GitLab einchecken}{
+  Erstelle eine \file{.gitignore}-Datei, die verhindert, dass folgende Dateien eingecheckt werden:
+
+  \begin{itemize}[leftmargin=1.5em, itemsep=3pt]
+    \item Das Verzeichnis \file{.terraform/} (Provider-Cache)
+    \item Die Datei \file{.terraform.lock.hcl}
+    \item Alle \file{*.tfstate}- und \file{*.tfstate.backup}-Dateien
+  \end{itemize}
+
+  Checke anschließend \file{main.tf} und \file{.gitignore} mit einem aussagekräftigen Commit ein und pushe den Branch.
+}
+
+\begin{tcolorbox}[dangerbox]
+  \textbf{\textcolor{danger}{\faTimesCircle\quad Sicherheitsregel:}} \texttt{*.tfstate}-Dateien enthalten Informationen über deine Infrastruktur und dürfen \textbf{niemals} in einem öffentlichen Repository landen. Stelle sicher, dass \file{.gitignore} korrekt eingerichtet ist, \textbf{bevor} du \texttt{git add} ausführst.
+\end{tcolorbox}
+
+% ═════════════════════════════════════════════════════════════════════════════
+\section{Akzeptanzkriterien und Abgabe}
+% ═════════════════════════════════════════════════════════════════════════════
+
+Überprüfe vor der Abgabe, ob alle Kriterien erfüllt sind:
+
+\vspace{0.5em}
+
+\begin{tabular}{>{\centering\arraybackslash}p{1.2cm} p{12cm}}
+  \toprule
+  \textbf{Status} & \textbf{Kriterium} \\
+  \midrule
+  $\square$ & OpenTofu ist installiert und \cmd{tofu -{}-version} gibt eine gültige Versionsnummer aus \\[6pt]
+  $\square$ & Die Datei \file{exercises/exercise0/main.tf} ist im Repository vorhanden \\[6pt]
+  $\square$ & \file{main.tf} enthält einen \texttt{terraform}-Block mit dem \texttt{hashicorp/local}-Provider \\[6pt]
+  $\square$ & \file{main.tf} enthält eine \texttt{local\_file}-Ressource, die eine Datei mit dem Inhalt \texttt{Hello IaC} erstellt \\[6pt]
+  $\square$ & \cmd{tofu apply} läuft erfolgreich durch und die Datei \file{hello\_iac.txt} wird erstellt \\[6pt]
+  $\square$ & \cmd{tofu destroy} entfernt die Datei \file{hello\_iac.txt} sauber \\[6pt]
+  $\square$ & \file{.gitignore} verhindert, dass \file{.terraform/}, \file{*.tfstate} und Lock-Dateien eingecheckt werden \\[6pt]
+  $\square$ & Code ist im GitLab-Repository eingecheckt mit einem aussagekräftigen Commit-Message \\
+  \bottomrule
+\end{tabular}
+
+% ═════════════════════════════════════════════════════════════════════════════
+\section{Kurzreferenz: Alle Befehle}
+% ═════════════════════════════════════════════════════════════════════════════
+
+\begin{tcolorbox}[codeblock]
+\begin{lstlisting}[style=bashstyle]
+# ── Projektstruktur ───────────────────────────────────────────
+mkdir -p ~/iac-schulung/exercises/exercise0
+cd ~/iac-schulung/exercises/exercise0
+
+# ── OpenTofu Workflow ─────────────────────────────────────────
+tofu init             # Provider herunterladen
+tofu plan             # Vorschau (nichts wird veraendert)
+tofu apply            # Ressourcen erstellen (bestaetigen mit "yes")
+tofu output           # Outputs anzeigen
+tofu destroy          # Ressourcen loeschen (bestaetigen mit "yes")
+
+# ── Verifikation ──────────────────────────────────────────────
+cat hello_iac.txt     # Inhalt der erstellten Datei pruefen
+
+# ── Git ───────────────────────────────────────────────────────
+git add exercises/exercise0/main.tf exercises/exercise0/.gitignore
+git commit -m "feat: Add Uebung 0 local_file Hello IaC - Closes #ISSUE_NUMMER"
+git push origin main
+\end{lstlisting}
+\end{tcolorbox}
+
+% ═════════════════════════════════════════════════════════════════════════════
+\section{Reflexionsfragen}
+% ═════════════════════════════════════════════════════════════════════════════
+
+Beantworte nach Abschluss der Übung folgende Fragen in eigenen Worten (keine Abgabe erforderlich, aber hilfreich zur Vorbereitung auf Übung 1):
+
+\begin{enumerate}[leftmargin=1.5em, itemsep=8pt]
+  \item Was ist der Unterschied zwischen \cmd{tofu plan} und \cmd{tofu apply}?
+  \item Wofür ist die Datei \file{terraform.tfstate} zuständig, und warum darf sie nicht in Git eingecheckt werden?
+  \item Warum ist IaC gegenüber dem manuellen Anlegen von Ressourcen per GUI vorteilhaft?
+  \item Inwiefern wäre der Workflow für eine echte Cloud-Ressource (z.\,B. eine VM auf OpenStack) anders als für \texttt{local\_file}?
+\end{enumerate}
+
+% ═════════════════════════════════════════════════════════════════════════════
+\section*{Weiterführende Ressourcen}
+\addcontentsline{toc}{section}{Weiterführende Ressourcen}
+% ═════════════════════════════════════════════════════════════════════════════
+
+\begin{itemize}[leftmargin=1.5em, itemsep=4pt]
+  \item \href{https://opentofu.org/docs/}{\textbf{OpenTofu Dokumentation}} — \url{https://opentofu.org/docs/}
+  \item \href{https://registry.terraform.io/providers/hashicorp/local/latest/docs}{\textbf{Local Provider Dokumentation}} — Alle \texttt{local\_file}-Attribute
+  \item \href{https://opentofu.org/docs/language/}{\textbf{HCL Sprachübersicht}} — Syntax, Ressourcen, Outputs, Variablen
+\end{itemize}
+
+\vfill
+\begin{center}
+  \textcolor{bordercolor}{\rule{10cm}{0.4pt}}\\[0.5em]
+  {\small\textcolor{codecomment}{IaC-Schulung — Hochschule Worms \quad|\quad Fachbereich Informatik}}
+\end{center}
+
+\end{document}

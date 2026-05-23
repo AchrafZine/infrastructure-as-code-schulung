@@ -1,0 +1,834 @@
+\documentclass[12pt, a4paper]{article}
+
+% ── Packages ──────────────────────────────────────────────────────────────────
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[ngerman]{babel}
+\usepackage{geometry}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{mdframed}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{hyperref}
+\usepackage{fontawesome5}
+\usepackage{tcolorbox}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{parskip}
+
+\tcbuselibrary{skins, breakable, listings}
+
+% ── Seitenränder ──────────────────────────────────────────────────────────────
+\geometry{
+  top=2.5cm, bottom=2.5cm,
+  left=2.5cm, right=2.5cm
+}
+
+% ── Farben ────────────────────────────────────────────────────────────────────
+\definecolor{primary}{HTML}{2C3E50}
+\definecolor{accent}{HTML}{2980B9}
+\definecolor{success}{HTML}{27AE60}
+\definecolor{warning}{HTML}{E67E22}
+\definecolor{danger}{HTML}{E74C3C}
+\definecolor{lightgray}{HTML}{F5F6FA}
+\definecolor{codebg}{HTML}{1E2A38}
+\definecolor{codecomment}{HTML}{7F8C8D}
+\definecolor{codestring}{HTML}{2ECC71}
+\definecolor{codekeyword}{HTML}{3498DB}
+\definecolor{codenumber}{HTML}{E74C3C}
+\definecolor{bordercolor}{HTML}{BDC3C7}
+\definecolor{noteblue}{HTML}{EBF5FB}
+\definecolor{noteblueborder}{HTML}{2980B9}
+\definecolor{warningyellow}{HTML}{FEF9E7}
+\definecolor{warningborder}{HTML}{F39C12}
+\definecolor{successgreen}{HTML}{EAFAF1}
+\definecolor{successborder}{HTML}{27AE60}
+\definecolor{dangered}{HTML}{FDEDEC}
+\definecolor{dangerborder}{HTML}{E74C3C}
+
+% ── Hyperref ──────────────────────────────────────────────────────────────────
+\hypersetup{
+  colorlinks=true,
+  linkcolor=accent,
+  urlcolor=accent,
+  pdftitle={IaC-Schulung – Hello World auf OpenStack},
+  pdfauthor={Hochschule Worms},
+}
+
+% ── Kopf- und Fußzeile ────────────────────────────────────────────────────────
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\textcolor{primary}{\textbf{IaC-Schulung}} \textcolor{bordercolor}{|} \small OpenStack \& OpenTofu}
+\fancyhead[R]{\small\textcolor{codecomment}{Hochschule Worms}}
+\fancyfoot[C]{\small\textcolor{codecomment}{\thepage}}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{bordercolor}\leaders\hrule height \headrulewidth\hfill}}
+
+% ── Abschnittstitel ───────────────────────────────────────────────────────────
+\titleformat{\section}
+  {\Large\bfseries\color{primary}}
+  {\thesection}{1em}{}
+  [\vspace{-0.3em}\textcolor{accent}{\rule{\linewidth}{1.5pt}}]
+
+\titleformat{\subsection}
+  {\large\bfseries\color{primary}}
+  {\thesubsection}{1em}{}
+
+\titleformat{\subsubsection}
+  {\normalsize\bfseries\color{accent}}
+  {\thesubsubsection}{1em}{}
+
+% ── Code-Listing-Stil (HCL / Terraform) ──────────────────────────────────────
+\lstdefinelanguage{HCL}{
+  keywords={terraform, provider, resource, data, output, variable,
+            module, locals, required_providers, required_version,
+            source, version, description, value, type, default,
+            most_recent, name, image_id, flavor_name, network,
+            metadata},
+  keywordstyle=\color{codekeyword}\bfseries,
+  sensitive=true,
+  comment=[l]{\#},
+  commentstyle=\color{codecomment}\itshape,
+  stringstyle=\color{codestring},
+  morestring=[b]",
+  morestring=[b]',
+  numberstyle=\tiny\color{codenumber},
+}
+
+\lstdefinestyle{hclstyle}{
+  language=HCL,
+  backgroundcolor=\color{codebg},
+  basicstyle=\ttfamily\small\color{white},
+  keywordstyle=\color{codekeyword}\bfseries,
+  commentstyle=\color{codecomment}\itshape,
+  stringstyle=\color{codestring},
+  numberstyle=\tiny\color{codenumber},
+  numbers=left,
+  numbersep=10pt,
+  frame=none,
+  breaklines=true,
+  breakatwhitespace=false,
+  tabsize=2,
+  showstringspaces=false,
+  xleftmargin=15pt,
+  xrightmargin=5pt,
+  aboveskip=0pt,
+  belowskip=0pt,
+}
+
+\lstdefinestyle{bashstyle}{
+  backgroundcolor=\color{codebg},
+  basicstyle=\ttfamily\small\color{white},
+  keywordstyle=\color{codekeyword}\bfseries,
+  commentstyle=\color{codecomment}\itshape,
+  stringstyle=\color{codestring},
+  numberstyle=\tiny\color{codenumber},
+  frame=none,
+  breaklines=true,
+  breakatwhitespace=false,
+  tabsize=2,
+  showstringspaces=false,
+  xleftmargin=15pt,
+  xrightmargin=5pt,
+  aboveskip=0pt,
+  belowskip=0pt,
+}
+
+% ── tcolorbox-Stile ───────────────────────────────────────────────────────────
+\tcbset{
+  codeblock/.style={
+    enhanced, breakable,
+    colback=codebg, colframe=accent,
+    boxrule=0.5pt, arc=4pt,
+    top=8pt, bottom=8pt, left=4pt, right=4pt,
+    fontupper=\ttfamily\small\color{white},
+  },
+  notebox/.style={
+    enhanced, breakable,
+    colback=noteblue, colframe=noteblueborder,
+    boxrule=0pt, leftrule=4pt, arc=2pt,
+    top=8pt, bottom=8pt, left=10pt, right=10pt,
+  },
+  warningbox/.style={
+    enhanced, breakable,
+    colback=warningyellow, colframe=warningborder,
+    boxrule=0pt, leftrule=4pt, arc=2pt,
+    top=8pt, bottom=8pt, left=10pt, right=10pt,
+  },
+  successbox/.style={
+    enhanced, breakable,
+    colback=successgreen, colframe=successborder,
+    boxrule=0pt, leftrule=4pt, arc=2pt,
+    top=8pt, bottom=8pt, left=10pt, right=10pt,
+  },
+  dangerbox/.style={
+    enhanced, breakable,
+    colback=dangered, colframe=dangerborder,
+    boxrule=0pt, leftrule=4pt, arc=2pt,
+    top=8pt, bottom=8pt, left=10pt, right=10pt,
+  },
+}
+
+% ── Hilfsbefehle ──────────────────────────────────────────────────────────────
+\newcommand{\cmd}[1]{\colorbox{codebg}{\texttt{\textcolor{codestring}{#1}}}}
+\newcommand{\file}[1]{\texttt{\textcolor{accent}{#1}}}
+\newcommand{\badge}[2]{%
+  \colorbox{#1}{\textcolor{white}{\small\textbf{#2}}}%
+}
+
+% ─────────────────────────────────────────────────────────────────────────────
+\begin{document}
+
+% ── Titelseite ────────────────────────────────────────────────────────────────
+\begin{titlepage}
+  \pagecolor{primary}
+  \color{white}
+  \vspace*{2cm}
+
+  \begin{center}
+    {\fontsize{11}{13}\selectfont\textcolor{accent!70!white}{\textbf{IaC-SCHULUNG — AUFGABE 1}}}
+
+    \vspace{0.8cm}
+
+    {\fontsize{28}{34}\selectfont\bfseries
+      Erste „Hello World"\\ Infrastruktur}
+
+    \vspace{0.5cm}
+    {\fontsize{16}{20}\selectfont\textcolor{accent!80!white}
+      {Eine einzelne VM auf OpenStack mit OpenTofu}}
+
+    \vspace{2cm}
+    \textcolor{bordercolor}{\rule{8cm}{0.5pt}}
+    \vspace{1cm}
+
+    \begin{tabular}{ll}
+      \textcolor{codecomment}{Technologien:}  & OpenStack \quad OpenTofu \quad HCL \\[4pt]
+      \textcolor{codecomment}{Schwierigkeit:} & \textcolor{success}{\faCircle}\ \textcolor{success}{\faCircle}\ \textcolor{bordercolor}{\faCircle}\ \textcolor{bordercolor}{\faCircle}\ \textcolor{bordercolor}{\faCircle}\quad Einsteiger \\[4pt]
+      \textcolor{codecomment}{Kategorie:}     & Infrastructure as Code (IaC) \\
+    \end{tabular}
+
+    \vspace{2.5cm}
+    \textcolor{bordercolor}{\rule{8cm}{0.5pt}}
+    \vspace{0.8cm}
+
+   
+  \end{center}
+  \vfill
+\end{titlepage}
+\pagecolor{white}
+\color{black}
+
+% ── Inhaltsverzeichnis ────────────────────────────────────────────────────────
+\tableofcontents
+\newpage
+
+% ═════════════════════════════════════════════════════════════════════════════
+\section{Überblick und Lernziele}
+% ═════════════════════════════════════════════════════════════════════════════
+
+\subsection{User Story}
+
+\begin{tcolorbox}[
+  enhanced,
+  colback=lightgray, colframe=bordercolor,
+  boxrule=0.5pt, arc=4pt,
+  top=12pt, bottom=12pt, left=14pt, right=14pt,
+]
+  \textit{„Als Schulungsteilnehmer möchte ich eine Schritt-für-Schritt-Anleitung,
+  um OpenTofu zu installieren und einen einfachen \texttt{local\_file}-Resource zu erstellen,
+  damit ich die Grundlagen des IaC-Workflows verstehe, bevor ich echte Cloud-Infrastruktur provisioniere."}
+\end{tcolorbox}
+
+\vspace{0.5em}
+
+\subsection{Was du in dieser Aufgabe lernst}
+
+\begin{itemize}[leftmargin=1.5em, itemsep=4pt]
+  \item[\textcolor{accent}{\faCheck}] Was Infrastructure as Code (IaC) bedeutet und warum es gegenüber manueller Konfiguration vorteilhaft ist
+  \item[\textcolor{accent}{\faCheck}] Wie OpenTofu (Open-Source-Fork von Terraform) funktioniert und wie der Workflow \cmd{init} $\to$ \cmd{plan} $\to$ \cmd{apply} $\to$ \cmd{destroy} aufgebaut ist
+  \item[\textcolor{accent}{\faCheck}] Wie man Credentials sicher über Umgebungsvariablen statt im Code speichert
+  \item[\textcolor{accent}{\faCheck}] Den Unterschied zwischen einer privaten Cloud (OpenStack) und einer öffentlichen Cloud (AWS, GCP)
+  \item[\textcolor{accent}{\faCheck}] Wie man eine VM auf OpenStack per Code erstellt und wieder entfernt
+\end{itemize}
+
+% ═════════════════════════════════════════════════════════════════════════════
+\section{Voraussetzungen}
+% ═════════════════════════════════════════════════════════════════════════════
+
+\subsection{Technische Voraussetzungen}
+
+\begin{tcolorbox}[warningbox]
+  \textbf{\textcolor{warning}{\faExclamationTriangle\quad Wichtig:}} Stelle sicher, dass alle Voraussetzungen erfüllt sind, bevor du mit der Aufgabe beginnst.
+\end{tcolorbox}
+
+\vspace{0.5em}
+
+\begin{tabular}{>{\bfseries}p{4cm} p{10cm}}
+  \toprule
+  \textbf{Voraussetzung} & \textbf{Details} \\
+  \midrule
+  Betriebssystem & Linux (Ubuntu 22.04+) oder macOS — entweder nativ oder als VM in VirtualBox \\[6pt]
+  OpenTofu & Version $\geq$ 1.6.0 installiert. Prüfen mit: \cmd{tofu -{}-version} \\[6pt]
+  OpenStack CLI & Installiert via \cmd{apt install python3-openstackclient} \\[6pt]
+  VPN-Verbindung & Cisco AnyConnect VPN der Hochschule aktiv und verbunden \\[6pt]
+  SSH-Zugang & Zugang zum Server \texttt{tofu-dev.stud.it.hs-worms.de} per SSH funktioniert \\[6pt]
+  OpenStack-Credentials & \texttt{openrc.sh}-Datei vorhanden oder Credentials bekannt \\[6pt]
+  GitLab-Zugang & Account auf dem Hochschul-GitLab, Repository existiert \\[6pt]
+  Grundkenntnisse & Grundlegende Terminal-Kenntnisse (Dateien erstellen, navigieren) \\
+  \bottomrule
+\end{tabular}
+
+\subsection{OpenTofu installieren (falls noch nicht vorhanden)}
+
+\begin{tcolorbox}[codeblock]
+\begin{lstlisting}[style=bashstyle]
+# OpenTofu installieren (Ubuntu/Debian)
+curl --proto '=https' --tlsv1.2 -fsSL \
+  https://get.opentofu.org/install-opentofu.sh \
+  | sudo bash -s -- --install-method deb
+
+# Installation pruefen
+tofu --version
+# Erwartete Ausgabe: OpenTofu v1.x.x
+\end{lstlisting}
+\end{tcolorbox}
+
+\subsection{Verbindung zu OpenStack prüfen}
+
+Bevor du anfängst, stelle sicher, dass die Verbindung zu OpenStack funktioniert:
+
+\begin{tcolorbox}[codeblock]
+\begin{lstlisting}[style=bashstyle]
+# Credentials laden
+source ~/openrc.sh
+
+# Verbindung testen
+openstack token issue
+
+# Verfuegbare Images anzeigen (CirrOS sollte erscheinen)
+openstack image list
+
+# Verfuegbare Flavors anzeigen
+openstack flavor list
+
+# Verfuegbare Netzwerke anzeigen
+openstack network list
+\end{lstlisting}
+\end{tcolorbox}
+
+\begin{tcolorbox}[notebox]
+  \textbf{\textcolor{accent}{\faInfoCircle\quad Hinweis:}} Notiere dir die genauen Namen von Image, Flavor und Netzwerk aus den obigen Befehlen — du wirst sie in \file{main.tf} eintragen müssen.
+\end{tcolorbox}
+
+% ═════════════════════════════════════════════════════════════════════════════
+\section{Konzepte verstehen}
+% ═════════════════════════════════════════════════════════════════════════════
+
+\subsection{Was ist Infrastructure as Code (IaC)?}
+
+Infrastructure as Code bedeutet, dass Infrastruktur (Server, Netzwerke, Datenbanken) nicht manuell über eine Web-Oberfläche konfiguriert wird, sondern als \textbf{Code definiert} und versioniert wird. Die Vorteile:
+
+\begin{itemize}[leftmargin=1.5em, itemsep=3pt]
+  \item \textbf{Reproduzierbarkeit:} Die gleiche Infrastruktur kann jederzeit identisch neu erstellt werden
+  \item \textbf{Versionierung:} Änderungen werden in Git nachverfolgt
+  \item \textbf{Automatisierung:} Infrastruktur kann in CI/CD-Pipelines erstellt werden
+  \item \textbf{Dokumentation:} Der Code ist gleichzeitig die Dokumentation
+\end{itemize}
+
+\subsection{Was ist OpenTofu?}
+
+OpenTofu ist ein \textbf{Open-Source-IaC-Tool} (Fork von HashiCorp Terraform). Es liest \file{.tf}-Dateien, kommuniziert mit Cloud-APIs und erstellt oder löscht Infrastruktur.
+
+\textbf{Der Workflow:}
+
+\begin{center}
+\begin{tabular}{ccccccc}
+  \badge{accent}{init} & $\longrightarrow$ & \badge{accent}{plan} & $\longrightarrow$ & \badge{success}{apply} & $\longrightarrow$ & \badge{danger}{destroy} \\[4pt]
+  \small Provider laden & & \small Vorschau & & \small Erstellen & & \small Löschen
+\end{tabular}
+\end{center}
+
+\subsection{Was ist OpenStack?}
+
+OpenStack ist eine \textbf{private Cloud-Plattform}, die auf den Servern der Hochschule läuft. Im Gegensatz zu AWS (öffentliche Cloud) läuft alles im eigenen Netzwerk der Hochschule.
+
+\begin{tcolorbox}[notebox]
+  \textbf{\textcolor{accent}{\faInfoCircle\quad Wichtiger Unterschied:}} Bei AWS zahlst du pro Minute für laufende VMs. Bei OpenStack der Hochschule läuft alles in einer \textbf{abgeschlossenen, kontrollierten Umgebung} — ideal zum Lernen ohne Kosten.
+\end{tcolorbox}
+
+% ═════════════════════════════════════════════════════════════════════════════
+\section{Aufgabe: Schritt-für-Schritt}
+% ═════════════════════════════════════════════════════════════════════════════
+
+\subsection{Schritt 1 — Projektstruktur anlegen}
+
+Erstelle die Verzeichnisstruktur für das Projekt:
+
+\begin{tcolorbox}[codeblock]
+\begin{lstlisting}[style=bashstyle]
+# Verzeichnis erstellen
+mkdir -p ~/iac-schulung/hello-world/openstack
+
+# In das Verzeichnis wechseln
+cd ~/iac-schulung/hello-world/openstack
+
+# Pruefen, ob du im richtigen Verzeichnis bist
+pwd
+# Erwartete Ausgabe: /home/stud/iac-schulung/hello-world/openstack
+\end{lstlisting}
+\end{tcolorbox}
+
+\subsection{Schritt 2 — \texttt{main.tf} erstellen}
+
+Erstelle die Hauptkonfigurationsdatei. Dies ist die wichtigste Datei der Aufgabe:
+
+\begin{tcolorbox}[codeblock]
+\begin{lstlisting}[style=bashstyle]
+nano main.tf
+\end{lstlisting}
+\end{tcolorbox}
+
+Füge folgenden Inhalt ein:
+
+\begin{tcolorbox}[
+  enhanced, breakable,
+  colback=codebg, colframe=accent,
+  boxrule=0.5pt, arc=4pt,
+  title={\texttt{hello-world/openstack/main.tf}},
+  fonttitle=\ttfamily\small\bfseries\color{white},
+  attach boxed title to top left={yshift=-2mm, xshift=6mm},
+  boxed title style={colback=accent, colframe=accent, arc=2pt},
+]
+\begin{lstlisting}[style=hclstyle]
+# HELLO WORLD - OpenStack VM mit OpenTofu
+# IaC-Schulung, Hochschule Worms
+
+# --- 1. Konfiguration des OpenTofu Backends ---
+# Definiert welche Version und welcher Provider benoetigt wird
+terraform {
+  required_version = ">= 1.6.0"
+
+  required_providers {
+    openstack = {
+      source  = "terraform-provider-openstack/openstack"
+      version = "~> 2.0"
+    }
+  }
+}
+
+# --- 2. Provider-Konfiguration ---
+# Die Credentials kommen aus den Umgebungsvariablen
+# (OS_AUTH_URL, OS_USERNAME, OS_PASSWORD, etc.)
+# NIEMALS Passwoerter direkt in den Code schreiben!
+provider "openstack" {
+  # Keine Credentials hier - sie kommen aus OS_* Variablen
+}
+
+# --- 3. Daten aus OpenStack lesen (Data Sources) ---
+# Wir suchen das CirrOS-Image anhand seines Namens.
+# Das Image existiert bereits in OpenStack - wir erstellen es nicht.
+data "openstack_images_image_v2" "cirros" {
+  name        = "cirros-0.6.3-x86_64-disk"
+  most_recent = true
+}
+
+# --- 4. Die VM erstellen ---
+resource "openstack_compute_instance_v2" "hello_world" {
+  name        = "hello-world-vm"
+  image_id    = data.openstack_images_image_v2.cirros.id
+  flavor_name = "m1.tiny"
+
+  network {
+    name = "public"
+  }
+
+  metadata = {
+    created_by = "opentofu"
+    purpose    = "hello-world-iac-schulung"
+  }
+}
+
+# --- 5. Outputs: wichtige Infos nach tofu apply anzeigen ---
+output "vm_name" {
+  description = "Name der erstellten VM"
+  value       = openstack_compute_instance_v2.hello_world.name
+}
+
+output "vm_id" {
+  description = "ID der erstellten VM"
+  value       = openstack_compute_instance_v2.hello_world.id
+}
+
+output "vm_network" {
+  description = "Netzwerk-Informationen der VM"
+  value       = openstack_compute_instance_v2.hello_world.network
+}
+\end{lstlisting}
+\end{tcolorbox}
+
+Speichern mit: \cmd{Ctrl+O} $\to$ \cmd{Enter} $\to$ \cmd{Ctrl+X}
+
+\begin{tcolorbox}[warningbox]
+  \textbf{\textcolor{warning}{\faExclamationTriangle\quad Anpassen erforderlich!}} Ersetze folgende Werte mit den tatsächlichen Werten aus deinem OpenStack (prüfen mit \cmd{openstack image list}, \cmd{openstack flavor list}, \cmd{openstack network list}):
+  \begin{itemize}[leftmargin=1.5em, itemsep=2pt]
+    \item \texttt{cirros-0.6.3-x86\_64-disk} $\to$ tatsächlicher Image-Name
+    \item \texttt{m1.tiny} $\to$ verfügbarer Flavor-Name
+    \item \texttt{public} $\to$ verfügbarer Netzwerk-Name
+  \end{itemize}
+\end{tcolorbox}
+
+\subsection{Schritt 3 — \texttt{.gitignore} erstellen}
+
+\begin{tcolorbox}[dangerbox]
+  \textbf{\textcolor{danger}{\faTimesCircle\quad Sicherheitsregel:}} Die folgenden Dateien dürfen \textbf{niemals} in Git eingecheckt werden, da sie sensible Daten oder lokale Zustände enthalten.
+\end{tcolorbox}
+
+\begin{tcolorbox}[codeblock]
+\begin{lstlisting}[style=bashstyle]
+nano .gitignore
+\end{lstlisting}
+\end{tcolorbox}
+
+\begin{tcolorbox}[
+  enhanced,
+  colback=codebg, colframe=danger,
+  boxrule=0.5pt, arc=4pt,
+  title={\texttt{.gitignore}},
+  fonttitle=\ttfamily\small\bfseries\color{white},
+  attach boxed title to top left={yshift=-2mm, xshift=6mm},
+  boxed title style={colback=danger, colframe=danger, arc=2pt},
+]
+\begin{lstlisting}[style=bashstyle]
+# OpenTofu / Terraform generierte Dateien
+.terraform/
+.terraform.lock.hcl
+*.tfstate
+*.tfstate.backup
+
+# Credentials - NIEMALS einchecken!
+*openrc*
+*.env
+.env.*
+terraform.tfvars
+secrets.tfvars
+\end{lstlisting}
+\end{tcolorbox}
+
+\subsection{Schritt 4 — Credentials laden}
+
+Bevor OpenTofu mit OpenStack kommunizieren kann, müssen die Credentials als Umgebungsvariablen gesetzt sein:
+
+\begin{tcolorbox}[codeblock]
+\begin{lstlisting}[style=bashstyle]
+# openrc-Datei laden (Pfad ggf. anpassen)
+source ~/openrc.sh
+
+# Pruefen ob die Variablen gesetzt sind
+echo $OS_AUTH_URL
+echo $OS_USERNAME
+echo $OS_PROJECT_NAME
+
+# Verbindung testen
+openstack token issue
+\end{lstlisting}
+\end{tcolorbox}
+
+\begin{tcolorbox}[notebox]
+  \textbf{\textcolor{accent}{\faInfoCircle\quad Warum Umgebungsvariablen?}} Der OpenStack-Provider liest automatisch alle Variablen, die mit \texttt{OS\_} beginnen. So landen Passwörter nie im Code — das ist eine fundamentale Sicherheitspraktik in der IaC-Entwicklung.
+\end{tcolorbox}
+
+\subsection{Schritt 5 — OpenTofu initialisieren}
+
+\begin{tcolorbox}[codeblock]
+\begin{lstlisting}[style=bashstyle]
+cd ~/iac-schulung/hello-world/openstack
+tofu init
+\end{lstlisting}
+\end{tcolorbox}
+
+\textbf{Was passiert hier?} OpenTofu liest \file{main.tf}, findet den Block \texttt{required\_providers} und lädt den OpenStack-Provider herunter (vergleichbar mit \cmd{npm install}).
+
+\textbf{Erwartete Ausgabe:}
+\begin{tcolorbox}[codeblock]
+\begin{lstlisting}[style=bashstyle]
+Initializing the backend...
+Initializing provider plugins...
+- Finding terraform-provider-openstack/openstack versions matching "~> 2.0"...
+- Installing terraform-provider-openstack/openstack v2.x.x...
+
+OpenTofu has been successfully initialized!
+\end{lstlisting}
+\end{tcolorbox}
+
+\subsection{Schritt 6 — Plan prüfen (Vorschau)}
+
+\begin{tcolorbox}[codeblock]
+\begin{lstlisting}[style=bashstyle]
+tofu plan
+\end{lstlisting}
+\end{tcolorbox}
+
+\textbf{Was passiert hier?} OpenTofu zeigt exakt, was erstellt werden würde — \textbf{ohne} etwas zu verändern. Das ist wie ein „Probelauf".
+
+\textbf{Erwartete Ausgabe:}
+\begin{tcolorbox}[codeblock]
+\begin{lstlisting}[style=bashstyle]
+data.openstack_images_image_v2.cirros: Reading...
+data.openstack_images_image_v2.cirros: Read complete
+
+Terraform will perform the following actions:
+
+  # openstack_compute_instance_v2.hello_world will be created
+  + resource "openstack_compute_instance_v2" "hello_world" {
+      + flavor_name = "m1.tiny"
+      + id          = (known after apply)
+      + name        = "hello-world-vm"
+      ...
+    }
+
+Plan: 1 to add, 0 to change, 0 to destroy.
+\end{lstlisting}
+\end{tcolorbox}
+
+Das \texttt{+} bedeutet: „wird erstellt". Das ist korrekt für unsere neue VM.
+
+\subsection{Schritt 7 — VM erstellen mit \texttt{tofu apply}}
+
+\begin{tcolorbox}[codeblock]
+\begin{lstlisting}[style=bashstyle]
+tofu apply
+\end{lstlisting}
+\end{tcolorbox}
+
+OpenTofu zeigt den Plan erneut und fragt nach Bestätigung. Gib \texttt{yes} ein:
+
+\begin{tcolorbox}[codeblock]
+\begin{lstlisting}[style=bashstyle]
+Do you want to perform these actions?
+  Enter a value: yes
+\end{lstlisting}
+\end{tcolorbox}
+
+\textbf{Erwartete Ausgabe nach der Erstellung:}
+\begin{tcolorbox}[codeblock]
+\begin{lstlisting}[style=bashstyle]
+openstack_compute_instance_v2.hello_world: Creating...
+openstack_compute_instance_v2.hello_world: Still creating... [10s elapsed]
+openstack_compute_instance_v2.hello_world: Creation complete after 18s
+
+Apply complete! Resources: 1 added, 0 changed, 0 destroyed.
+
+Outputs:
+
+vm_id      = "abc123-def456-ghi789-..."
+vm_name    = "hello-world-vm"
+vm_network = tolist([
+  {
+    fixed_ip_v4 = "192.168.x.x"
+    name        = "public"
+    ...
+  },
+])
+\end{lstlisting}
+\end{tcolorbox}
+
+\subsection{Schritt 8 — VM in OpenStack verifizieren}
+
+\begin{tcolorbox}[codeblock]
+\begin{lstlisting}[style=bashstyle]
+# VM in OpenStack anzeigen
+openstack server list
+
+# Outputs erneut anzeigen (ohne apply)
+tofu output
+
+# Einzelnen Output anzeigen
+tofu output vm_id
+\end{lstlisting}
+\end{tcolorbox}
+
+Die VM sollte mit Status \texttt{ACTIVE} erscheinen.
+
+\subsection{Schritt 9 — VM löschen mit \texttt{tofu destroy}}
+
+\begin{tcolorbox}[codeblock]
+\begin{lstlisting}[style=bashstyle]
+tofu destroy
+\end{lstlisting}
+\end{tcolorbox}
+
+Bestätige mit \texttt{yes}. Danach:
+
+\begin{tcolorbox}[codeblock]
+\begin{lstlisting}[style=bashstyle]
+# Pruefen, dass die VM entfernt wurde
+openstack server list
+# Die VM darf nicht mehr erscheinen
+\end{lstlisting}
+\end{tcolorbox}
+
+\subsection{Schritt 10 — Code in GitLab einchecken}
+
+\begin{tcolorbox}[codeblock]
+\begin{lstlisting}[style=bashstyle]
+cd ~/iac-schulung
+
+# Status pruefen (WICHTIG: keine openrc oder tfstate-Dateien!)
+git status
+
+# Dateien hinzufuegen
+git add hello-world/openstack/main.tf
+git add hello-world/openstack/.gitignore
+
+# Commit
+git commit -m "feat: Add Hello World OpenStack VM with OpenTofu
+
+- Creates single CirrOS VM via openstack_compute_instance_v2
+- Credentials secured via OS_* environment variables
+- Closes #ISSUE_NUMMER"
+
+# Push
+git push origin main
+\end{lstlisting}
+\end{tcolorbox}
+
+% ═════════════════════════════════════════════════════════════════════════════
+\section{Akzeptanzkriterien und Abgabe}
+% ═════════════════════════════════════════════════════════════════════════════
+
+Überprüfe vor der Abgabe, ob alle Kriterien erfüllt sind:
+
+\vspace{0.5em}
+
+\begin{tabular}{>{\centering\arraybackslash}p{1.2cm} p{12cm}}
+  \toprule
+  \textbf{Status} & \textbf{Kriterium} \\
+  \midrule
+  $\square$ & Die Datei \file{hello-world/openstack/main.tf} mit OpenStack-Provider ist im Repository vorhanden \\[6pt]
+  $\square$ & Ein existierendes Image (CirrOS) wird per \texttt{data source} genutzt — nicht manuell erstellt \\[6pt]
+  $\square$ & \cmd{tofu apply} läuft erfolgreich durch und die VM erscheint in \cmd{openstack server list} \\[6pt]
+  $\square$ & Credentials sind \textbf{ausschließlich} über \texttt{OS\_*} Umgebungsvariablen konfiguriert — kein Passwort im Code \\[6pt]
+  $\square$ & \cmd{tofu destroy} entfernt die VM sauber — \cmd{openstack server list} zeigt sie danach nicht mehr \\[6pt]
+  $\square$ & Code ist im GitLab-Repository eingecheckt mit aussagekräftigem Commit-Message \\[6pt]
+  $\square$ & \file{.gitignore} verhindert, dass \file{.terraform/}, \file{*.tfstate} und Credentials eingecheckt werden \\
+  \bottomrule
+\end{tabular}
+
+% ═════════════════════════════════════════════════════════════════════════════
+\section{Erwartete Ergebnisse}
+% ═════════════════════════════════════════════════════════════════════════════
+
+\subsection{Dateistruktur nach der Aufgabe}
+
+\begin{tcolorbox}[codeblock]
+\begin{lstlisting}[style=bashstyle]
+iac-schulung/
+└── hello-world/
+    └── openstack/
+        ├── main.tf          # Hauptkonfiguration (eingecheckt)
+        └── .gitignore       # Schutz vor sensiblen Dateien (eingecheckt)
+
+# Diese Dateien existieren lokal, aber NICHT in Git:
+#   .terraform/              -> Provider-Cache
+#   .terraform.lock.hcl     -> Lock-Datei
+#   terraform.tfstate        -> Infrastruktur-Zustand
+\end{lstlisting}
+\end{tcolorbox}
+
+\subsection{Terminal-Ausgabe nach \texttt{tofu apply}}
+
+Eine erfolgreiche Ausführung sieht so aus:
+
+\begin{tcolorbox}[codeblock]
+\begin{lstlisting}[style=bashstyle]
+Apply complete! Resources: 1 added, 0 changed, 0 destroyed.
+
+Outputs:
+
+vm_id      = "abc123-def456-ghi789"
+vm_name    = "hello-world-vm"
+vm_network = tolist([{
+  fixed_ip_v4 = "192.168.x.x"
+  name        = "public"
+  ...
+}])
+\end{lstlisting}
+\end{tcolorbox}
+
+\begin{tcolorbox}[successbox]
+  \textbf{\textcolor{success}{\faCheckCircle\quad Erfolg:}} Wenn du diese Ausgabe siehst und die VM mit \cmd{openstack server list} als \texttt{ACTIVE} erscheint, hast du die Aufgabe erfolgreich abgeschlossen!
+\end{tcolorbox}
+
+% ═════════════════════════════════════════════════════════════════════════════
+\section{Häufige Fehler und Lösungen}
+% ═════════════════════════════════════════════════════════════════════════════
+
+\begin{tabular}{>{\ttfamily\small}p{5.5cm} p{9cm}}
+  \toprule
+  \textbf{Fehlermeldung} & \textbf{Ursache und Lösung} \\
+  \midrule
+  Error: 401 Unauthorized & Credentials nicht geladen. Führe \cmd{source \textasciitilde/openrc.sh} aus und versuche es erneut \\[6pt]
+  Error: No Image Found & Image-Name stimmt nicht. Prüfe mit \cmd{openstack image list} den genauen Namen \\[6pt]
+  Error: No such network & Netzwerk-Name stimmt nicht. Prüfe mit \cmd{openstack network list} \\[6pt]
+  Error: No valid host found & Nicht genug Ressourcen auf dem OpenStack-Host. Versuche einen kleineren Flavor \\[6pt]
+  tofu: command not found & OpenTofu nicht installiert. Installationsanleitung in Abschnitt 2.1 befolgen \\[6pt]
+  Connection timed out (SSH) & VPN nicht verbunden. Cisco AnyConnect aktivieren und neu verbinden \\
+  \bottomrule
+\end{tabular}
+
+% ═════════════════════════════════════════════════════════════════════════════
+\section{Kurzreferenz: Alle Befehle}
+% ═════════════════════════════════════════════════════════════════════════════
+
+\begin{tcolorbox}[codeblock]
+\begin{lstlisting}[style=bashstyle]
+# ── Vorbereitung ──────────────────────────────────────────────
+source ~/openrc.sh                  # Credentials laden
+openstack image list                # Verfuegbare Images pruefen
+openstack flavor list               # Verfuegbare Flavors pruefen
+openstack network list              # Verfuegbare Netzwerke pruefen
+
+# ── Projektstruktur ───────────────────────────────────────────
+mkdir -p ~/iac-schulung/hello-world/openstack
+cd ~/iac-schulung/hello-world/openstack
+
+# ── OpenTofu Workflow ─────────────────────────────────────────
+tofu init                           # Provider herunterladen
+tofu plan                           # Vorschau (nichts wird veraendert)
+tofu apply                          # VM erstellen (bestaetigen mit "yes")
+tofu output                         # Outputs anzeigen
+tofu destroy                        # VM loeschen (bestaetigen mit "yes")
+
+# ── Verifikation ──────────────────────────────────────────────
+openstack server list               # VMs in OpenStack anzeigen
+
+# ── Git ───────────────────────────────────────────────────────
+git add hello-world/openstack/main.tf hello-world/openstack/.gitignore
+git commit -m "feat: Add Hello World OpenStack VM"
+git push origin main
+\end{lstlisting}
+\end{tcolorbox}
+
+% ═════════════════════════════════════════════════════════════════════════════
+\section*{Weiterführende Ressourcen}
+\addcontentsline{toc}{section}{Weiterführende Ressourcen}
+% ═════════════════════════════════════════════════════════════════════════════
+
+\begin{itemize}[leftmargin=1.5em, itemsep=4pt]
+  \item \href{https://opentofu.org/docs/}{\textbf{OpenTofu Dokumentation}} — \url{https://opentofu.org/docs/}
+  \item \href{https://registry.terraform.io/providers/terraform-provider-openstack/openstack/latest/docs}{\textbf{OpenStack Provider Dokumentation}} — Alle verfügbaren Ressourcen und Attribute
+  \item \href{https://docs.openstack.org/}{\textbf{OpenStack Dokumentation}} — \url{https://docs.openstack.org/}
+\end{itemize}
+
+\vfill
+\begin{center}
+  \textcolor{bordercolor}{\rule{10cm}{0.4pt}}\\[0.5em]
+  {\small\textcolor{codecomment}{IaC-Schulung — Hochschule Worms \quad|\quad Fachbereich Informatik}}
+\end{center}
+
+\end{document}
