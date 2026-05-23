@@ -1,0 +1,33 @@
+# ============================================================
+# Variable values for the vpn-lab OpenStack deployment.
+# Copy this file to terraform.tfvars and fill in your values:
+#   cp terraform.tfvars.example terraform.tfvars
+# ⚠ Never commit terraform.tfvars to Git — it contains credentials.
+# ============================================================
+
+# ─── OpenStack authentication ───────────────────────────────
+# OpenTofu reads credentials directly from here.
+# You do NOT need to source the openrc file before running tofu.
+auth_url             = "http://172.17.7.10/identity"
+os_username          = "demo"
+os_password          = "secret"
+os_project_name      = "demo"
+os_user_domain_id    = "default"
+os_project_domain_id = "default"
+os_region_name       = "RegionOne"
+
+# ─── OpenStack network ──────────────────────────────────────
+# Find with: openstack network list --internal
+private_network_id = "e6d94312-db7a-4d3a-aae5-3a1d22a5ca2e"
+floating_ip_pool   = "public"
+
+# ─── OpenStack compute ──────────────────────────────────────
+# Find with: openstack image list
+# Leave empty to let OpenTofu auto-download Ubuntu 22.04 (~600MB).
+# Set to an existing UUID to skip the download (recommended).
+image_id    = "9cf7c406-d5f4-4bd9-b741-796eed884f09"
+flavor_name = "m1.small"
+
+# ─── VPN lab settings ───────────────────────────────────────
+key_pair_name = "vpn-lab-key"
+vpn_port      = 51820

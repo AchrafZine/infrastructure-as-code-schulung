@@ -27,7 +27,7 @@ Local machine (you)
           │  tofu apply
           │  1. Creates security group + rules, port, floating IP, instance
           │  2. OpenStack generates SSH key pair
-          │  3. Copies /home/junior/simple-fullstack-app → instance
+          │  3. Copies ../../simple-fullstack-app → instance
           │  4. Runs docker compose up --build
           ▼
 
@@ -70,19 +70,80 @@ Internet  ──►  :8080
 
 ---
 
-## Differences from the AWS version
+## No need to source openrc
 
-| Feature            | AWS (`opentofu/fullstack-app`)      | OpenStack (this module)                       |
-|--------------------|-------------------------------------|-----------------------------------------------|
-| Key pair           | `tls_private_key` + `aws_key_pair`  | `openstack_compute_keypair_v2` (server-side)  |
-| Public IP          | Elastic IP (`aws_eip`)              | Floating IP (`openstack_networking_floatingip_v2`) |
-| Image selection    | Auto-query via `data "aws_ami"`     | Manual `image_id` (Glance UUID)               |
-| Instance size      | `instance_type` (e.g. `t3.small`)  | `flavor_name` (e.g. `m1.small`)               |
-| Security group     | Inline rules in one resource        | Separate rule resources per port              |
-| Setup log path     | `/var/log/user-data.log`            | `/var/log/userdata.log`                       |
+**You do NOT need to run `source /opt/stack/data/devstack/openrc`** before
+running OpenTofu. All credentials are set directly in `terraform.tfvars`:
 
-The deployment logic (provisioners, `compose_services`, `app_source_path`,
-`git_repo_url`) is **identical** between both versions.
+```hcl
+auth_url             = "http://172.17.7.10/identity"
+os_username          = "demo"
+os_password          = "secret"
+os_project_name      = "demo"
+os_user_domain_id    = "default"
+os_project_domain_id = "default"
+os_region_name       = "RegionOne"
+```
+
+OpenTofu reads these via the `provider "openstack"` block in `main.tf`. The
+`source openrc` command only sets shell environment variables used by the
+`openstack` CLI — it has no effect on OpenTofu.
+
+### OpenStack CLI without sourcing openrc
+
+A `clouds.yaml` has been created at `~/.config/openstack/clouds.yaml` with the
+`devstack` profile. Use it like this:
+
+```bash
+# Single command
+openstack --os-cloud devstack network list
+openstack --os-cloud devstack image list
+openstack --os-cloud devstack flavor list
+
+# Or set the default cloud for your session (no --os-cloud flag needed)
+export OS_CLOUD=devstack
+openstack network list
+
+# Make it permanent
+echo 'export OS_CLOUD=devstack' >> ~/.bashrc
+```
+
+---
+
+## What was fixed (DNS + Docker installation)
+
+Previous runs got stuck for 45+ minutes because:
+
+1. **DNS failure** — Ubuntu 22.04 ships `systemd-resolved` which creates
+   `/etc/resolv.conf` as a **symlink** to a loopback stub (`127.0.0.53`).
+   Simply writing `nameserver 8.8.8.8` into it wrote into the symlink target
+   and got overwritten on the next write. Result: `ping: google.com: Temporary
+   failure in name resolution`.
+
+2. **`set -euo pipefail`** — The old user_data script used strict error mode.
+   When a DNS test (`nslookup`, `ping`) failed, the entire script aborted
+   **before** creating the `/tmp/cloud-init-complete` marker file. The
+   provisioner then waited forever for a file that would never appear.
+
+3. **Docker packages not found** — Because DNS failed, `apt-get update` could
+   not reach the Docker repository, so `docker-ce`, `docker-ce-cli`, etc. were
+   never added to the package index.
+
+### How it is fixed now
+
+- `systemd-resolved` is **stopped and disabled** first, and the symlink is
+  deleted so a real `/etc/resolv.conf` can be written.
+- The VM's **default gateway** (the OpenStack router, which runs `dnsmasq`) is
+  detected dynamically and written as the primary nameserver. Public DNS
+  (`8.8.8.8`, `8.8.4.4`, `1.1.1.1`) are added as fallbacks.
+- `set -euo pipefail` is **removed** from user_data. DNS test commands use
+  `|| echo WARN` so a test failure is logged but does not abort the script.
+- The script **always** creates `/tmp/cloud-init-complete` at the end (even if
+  a non-critical step fails).
+- The provisioner uses `sudo cloud-init status --wait` (cloud-init's own wait
+  command) **plus** the marker-file check as a belt-and-suspenders approach.
+- An **apt lock wait loop** prevents races with `unattended-upgrades` that holds
+  the apt lock during the first minutes of a new instance.
 
 ---
 
@@ -98,39 +159,31 @@ The deployment logic (provisioners, `compose_services`, `app_source_path`,
    ```bash
    curl -s http://172.17.7.10/identity
    ```
-   You should get a JSON response. If not, verify that your OpenStack / DevStack
-   is running.
+   You should get a JSON response. If not, verify that DevStack is running
+   (`ssh stud@172.17.7.10`).
 
-3. **OpenStack CLI** (optional but useful for looking up IDs):
-   ```bash
-   pip install python-openstackclient
-   # Source your RC file or export credentials:
-   export OS_AUTH_URL=http://172.17.7.10/identity
-   export OS_USERNAME=demo
-   export OS_PASSWORD=secret
-   export OS_PROJECT_NAME=demo
-   ```
-
-4. **The app source** available locally at `/home/junior/simple-fullstack-app`
+3. **The app source** available locally at
+   `infrastructure-as-code-schulung/simple-fullstack-app`
    (already the case in the standard project layout — this is the default path).
 
-That's it — **no manual SSH key creation needed**.
+That's it — **no `source openrc`, no manual key creation needed**.
 
 ---
 
 ## Find your OpenStack IDs
 
-You need the `private_network_id` and `image_id` for your environment.
-
 ```bash
-# List networks — copy the UUID of your private network
+# With clouds.yaml (recommended — no sourcing needed)
+export OS_CLOUD=devstack
+
+openstack network list          # copy the UUID of your private network
+openstack image list            # copy the UUID of your Ubuntu 22.04 image
+openstack flavor list           # choose one with at least 2 GB RAM
+
+# Or via SSH to the OpenStack host
+ssh stud@172.17.7.10
+source /opt/stack/data/devstack/openrc
 openstack network list
-
-# List images — copy the UUID of your Ubuntu 22.04 image
-openstack image list
-
-# List flavors — choose one with at least 2 GB RAM
-openstack flavor list
 ```
 
 ---
@@ -139,23 +192,28 @@ openstack flavor list
 
 ### 1 — Configure your variables
 
+The `terraform.tfvars` file is already created with the correct defaults:
+
 ```bash
-cd opentofu-openstack/fullstack-app
-cp terraform.tfvars.example terraform.tfvars
+cd infrastructure-as-code-schulung/opentofu-openstack/fullstack-app
+# terraform.tfvars already exists — edit only if your IDs differ
 ```
 
-Edit `terraform.tfvars` with your values:
+If you need to customise, edit `terraform.tfvars`:
 
 ```hcl
-auth_url           = "http://172.17.7.10/identity"
-os_username        = "demo"
-os_password        = "secret"
-os_project_name    = "demo"
-private_network_id = "14af0ead-ae4d-4265-a82c-d4240dda3959"  # your network UUID
-image_id           = "c493d030-56c8-4626-9067-895338dab982"  # your Ubuntu 22.04 UUID
-flavor_name        = "m1.small"
-instance_name      = "fullstack-app"
-compose_services   = ""   # empty = start all services
+auth_url             = "http://172.17.7.10/identity"
+os_username          = "demo"
+os_password          = "secret"
+os_project_name      = "demo"
+os_user_domain_id    = "default"
+os_project_domain_id = "default"
+os_region_name       = "RegionOne"
+private_network_id   = "14af0ead-ae4d-4265-a82c-d4240dda3959"
+image_id             = "c493d030-56c8-4626-9067-895338dab982"
+flavor_name          = "m1.small"
+instance_name        = "fullstack-app"
+compose_services     = ""   # empty = start all services
 ```
 
 ### 2 — Initialize OpenTofu
@@ -180,7 +238,7 @@ No changes are applied yet — just a preview of what will be created.
 tofu apply
 ```
 
-Type `yes` when prompted. OpenTofu will:
+Type `yes` when prompted (or use `-auto-approve`). OpenTofu will:
 
 1. Create the security group and its 4 rules (SSH, HTTP, 8080, ICMP)
 2. Generate a key pair (OpenStack stores the public key; private key saved locally)
@@ -190,7 +248,7 @@ Type `yes` when prompted. OpenTofu will:
 6. **SSH into the instance**, wait for Docker, copy your app files, and run
    `docker compose up -d --build`
 
-Total time: **~5–10 minutes** (most of it is the Angular Docker image build).
+Total time: **~8–12 minutes** (most of it is the Angular Docker image build).
 
 ### 5 — Open the app
 
@@ -199,7 +257,7 @@ OpenTofu prints the outputs at the end of apply:
 ```
 app_url          = "http://172.24.4.x:8080"
 ssh_command      = "ssh -i ./fullstack-app-key.pem ubuntu@172.24.4.x"
-private_key_path = "/home/junior/opentofu-openstack/fullstack-app/fullstack-app-key.pem"
+private_key_path = "./fullstack-app-key.pem"
 ```
 
 Open `app_url` in your browser — the Angular task manager should be running.
@@ -211,13 +269,28 @@ tofu output
 
 ---
 
+## Differences from the AWS version
+
+| Feature            | AWS (`opentofu/fullstack-app`)      | OpenStack (this module)                       |
+|--------------------|-------------------------------------|-----------------------------------------------|
+| Key pair           | `tls_private_key` + `aws_key_pair`  | `openstack_compute_keypair_v2` (server-side)  |
+| Public IP          | Elastic IP (`aws_eip`)              | Floating IP (`openstack_networking_floatingip_v2`) |
+| Image selection    | Auto-query via `data "aws_ami"`     | Manual `image_id` (Glance UUID)               |
+| Instance size      | `instance_type` (e.g. `t3.small`)  | `flavor_name` (e.g. `m1.small`)               |
+| Security group     | Inline rules in one resource        | Separate rule resources per port              |
+| Setup log path     | `/var/log/user-data.log`            | `/var/log/userdata.log`                       |
+
+The deployment logic (provisioners, `compose_services`, `app_source_path`,
+`git_repo_url`) is **identical** between both versions.
+
+---
+
 ## App source options
 
 ### Option A — Deploy from local machine (default)
 
-By default, OpenTofu copies `../../simple-fullstack-app` (i.e.
-`/home/junior/simple-fullstack-app`) to the instance using an SSH file
-provisioner and then runs `docker compose up -d --build`.
+By default, OpenTofu copies `../../simple-fullstack-app` to the instance using
+an SSH file provisioner and then runs `docker compose up -d --build`.
 
 To use a different local path, set `app_source_path` in `terraform.tfvars`:
 ```hcl
@@ -269,6 +342,25 @@ ssh -i ./fullstack-app-key.pem ubuntu@<floating_ip>
 
 ---
 
+## Monitor the first-boot setup
+
+The Docker installation log is at `/var/log/userdata.log` on the instance:
+
+```bash
+# Print the full log
+ssh -i ./fullstack-app-key.pem ubuntu@<floating_ip> 'sudo cat /var/log/userdata.log'
+
+# Stream in real time (useful while the instance is still booting)
+ssh -i ./fullstack-app-key.pem ubuntu@<floating_ip> 'sudo tail -f /var/log/userdata.log'
+```
+
+Successful completion shows:
+```
+=== [<date>] Docker installation complete ===
+```
+
+---
+
 ## Running specific services (once SSH'd in)
 
 ```bash
@@ -276,9 +368,6 @@ ssh -i ./fullstack-app-key.pem ubuntu@<floating_ip>
 sudo docker compose up -d database
 sudo docker compose up -d backend       # starts database first (depends_on)
 sudo docker compose up -d frontend      # starts backend + database
-
-# Start without pulling in dependencies (if they're already running)
-sudo docker compose up -d --no-deps backend
 
 # Rebuild and restart a single service
 sudo docker compose up -d --build backend
@@ -305,8 +394,6 @@ sudo docker compose logs -f
 
 # Follow logs for one service
 sudo docker compose logs -f backend
-sudo docker compose logs -f frontend
-sudo docker compose logs -f database
 
 # Restart a service
 sudo docker compose restart backend
@@ -323,42 +410,26 @@ sudo docker compose up -d --build
 
 ---
 
-## Monitor the first-boot setup
-
-The Docker installation log is at `/var/log/userdata.log` on the instance:
-
-```bash
-# Print the full log
-ssh -i ./fullstack-app-key.pem ubuntu@<floating_ip> 'sudo cat /var/log/userdata.log'
-
-# Stream in real time (useful while the instance is still booting)
-ssh -i ./fullstack-app-key.pem ubuntu@<floating_ip> 'sudo tail -f /var/log/userdata.log'
-```
-
-Successful completion shows:
-```
-=== [<date>] Docker installation complete ===
-```
-
----
-
 ## Variables reference
 
-| Variable            | Default                        | Description                                           |
-|---------------------|--------------------------------|-------------------------------------------------------|
-| `auth_url`          | `http://172.17.7.10/identity`  | Keystone authentication URL                           |
-| `os_username`       | `demo`                         | OpenStack username                                    |
-| `os_password`       | `secret`                       | OpenStack password *(sensitive)*                      |
-| `os_project_name`   | `demo`                         | OpenStack project / tenant name                       |
-| `private_network_id`| *(DevStack UUID)*              | UUID of the private network for the instance          |
-| `floating_ip_pool`  | `public`                       | External network name for floating IP allocation      |
-| `image_id`          | *(DevStack Ubuntu 22.04 UUID)* | Glance image UUID to boot from                        |
-| `flavor_name`       | `m1.small`                     | Instance flavor (≥ 2 GB RAM recommended)              |
-| `instance_name`     | `fullstack-app`                | Name tag for all related resources                    |
-| `environment`       | `production`                   | Environment label in instance metadata                |
-| `app_source_path`   | `""`                           | Local app path (empty = sibling directory default)    |
-| `git_repo_url`      | `""`                           | Git URL (empty = copy from local machine)             |
-| `compose_services`  | `""`                           | Services to start (empty = all three)                 |
+| Variable              | Default                        | Description                                           |
+|-----------------------|--------------------------------|-------------------------------------------------------|
+| `auth_url`            | `http://172.17.7.10/identity`  | Keystone authentication URL                           |
+| `os_username`         | `demo`                         | OpenStack username                                    |
+| `os_password`         | `secret`                       | OpenStack password *(sensitive)*                      |
+| `os_project_name`     | `demo`                         | OpenStack project / tenant name                       |
+| `os_user_domain_id`   | `default`                      | Keystone v3 user domain ID                            |
+| `os_project_domain_id`| `default`                      | Keystone v3 project domain ID                         |
+| `os_region_name`      | `RegionOne`                    | OpenStack region                                      |
+| `private_network_id`  | *(DevStack UUID)*              | UUID of the private network for the instance          |
+| `floating_ip_pool`    | `public`                       | External network name for floating IP allocation      |
+| `image_id`            | *(DevStack Ubuntu 22.04 UUID)* | Glance image UUID to boot from                        |
+| `flavor_name`         | `m1.small`                     | Instance flavor (≥ 2 GB RAM recommended)              |
+| `instance_name`       | `fullstack-app`                | Name tag for all related resources                    |
+| `environment`         | `production`                   | Environment label in instance metadata                |
+| `app_source_path`     | `""`                           | Local app path (empty = sibling directory default)    |
+| `git_repo_url`        | `""`                           | Git URL (empty = copy from local machine)             |
+| `compose_services`    | `""`                           | Services to start (empty = all three)                 |
 
 ---
 
@@ -396,6 +467,7 @@ opentofu-openstack/fullstack-app/
 ├── main.tf                    # Providers, SG, key pair, port, FIP, instance, provisioners
 ├── variables.tf               # All input variables with descriptions and defaults
 ├── outputs.tf                 # Key outputs: floating IP, app URL, SSH command, key path
+├── terraform.tfvars           # Active configuration (credentials + IDs) — not committed to Git
 ├── terraform.tfvars.example   # Template — copy to terraform.tfvars and edit
 └── README.md                  # This file
 ```

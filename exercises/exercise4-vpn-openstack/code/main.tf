@@ -12,13 +12,14 @@ terraform {
 }
 
 provider "openstack" {
-  auth_url    = var.auth_url
-  user_name   = var.os_username
-  password    = var.os_password
-  tenant_name = var.os_project_name
-  # domain_name intentionally omitted — DevStack exports OS_USER_DOMAIN_ID and
-  # OS_PROJECT_DOMAIN_ID via openrc which the provider picks up automatically.
-  insecure = true
+  auth_url          = var.auth_url
+  user_name         = var.os_username
+  password          = var.os_password
+  tenant_name       = var.os_project_name
+  user_domain_id    = var.os_user_domain_id    # ← added
+  project_domain_id = var.os_project_domain_id # ← added
+  region            = var.os_region_name       # ← added
+  insecure          = true
 }
 
 # ─────────────────────────────────────────────────────────────
@@ -36,8 +37,8 @@ resource "local_sensitive_file" "vpn_private_key" {
 }
 
 # ─────────────────────────────────────────────────────────────
-# UBUNTU IMAGE — reuse existing Glance image via var.image_id.
-# Set var.image_id to "" to auto-download (~600MB).
+# UBUNTU IMAGE — optional auto-download if image_id is empty.
+# Set var.image_id to skip this step (~600MB download).
 # ─────────────────────────────────────────────────────────────
 resource "openstack_images_image_v2" "ubuntu_2204" {
   count = var.image_id == "" ? 1 : 0
@@ -58,16 +59,16 @@ locals {
 # SECURITY GROUPS
 # ─────────────────────────────────────────────────────────────
 
-# ┌──────────────────────────────────────────────────────────────┐
-# │  INSTANCE 1 — VPN SERVER  (publicly accessible)             │
-# │  SSH 22          → open to internet                         │
-# │  HTTP 80         → open to internet                         │
-# │  UDP vpn_port    → open to internet (WireGuard endpoint)    │
-# │  ICMP            → open (ping)                              │
-# └──────────────────────────────────────────────────────────────┘
+# ┌─────────────────────────────────────────────────────────────┐
+# │  INSTANCE 1 — VPN SERVER  (publicly accessible)            │
+# │  SSH 22       → open to internet                           │
+# │  HTTP 80      → open to internet                           │
+# │  UDP vpn_port → open to internet (VPN tunnel endpoint)     │
+# │  ICMP         → open (ping)                               │
+# └─────────────────────────────────────────────────────────────┘
 resource "openstack_networking_secgroup_v2" "vpn_server_sg" {
   name        = "vpn-server-sg"
-  description = "VPN server: public SSH, HTTP, WireGuard UDP, ICMP"
+  description = "VPN server: public SSH, HTTP, VPN tunnel UDP, ICMP"
 }
 
 resource "openstack_networking_secgroup_rule_v2" "server_ssh" {
@@ -110,16 +111,17 @@ resource "openstack_networking_secgroup_rule_v2" "server_icmp" {
 
 # ┌──────────────────────────────────────────────────────────────┐
 # │  INSTANCE 2 — VPN CLIENT  (NOT accessible from internet)    │
-# │  SSH 22       → VPN tunnel (10.10.0.0/24) only             │
-# │  HTTP 80      → VPN tunnel (10.10.0.0/24) only             │
-# │  UDP vpn_port → from OpenStack private net (tunnel UDP)     │
-# │  Egress       → allow all (needed for VPN initiation)       │
+# │  SSH 22   → VPN tunnel (10.10.0.0/24) + private net       │
+# │  HTTP 80  → only from VPN tunnel subnet 10.10.0.0/24       │
+# │  UDP vpn_port → from OpenStack private net (tunnel UDP)    │
+# │  Egress   → allow all (needed for VPN initiation)          │
 # └──────────────────────────────────────────────────────────────┘
 resource "openstack_networking_secgroup_v2" "vpn_client_sg" {
   name        = "vpn-client-sg"
   description = "VPN client: inbound only from VPN tunnel subnet, full outbound"
 }
 
+# SSH from VPN tunnel subnet (jump-host access via tun0)
 resource "openstack_networking_secgroup_rule_v2" "client_ssh" {
   direction         = "ingress"
   ethertype         = "IPv4"
@@ -130,6 +132,7 @@ resource "openstack_networking_secgroup_rule_v2" "client_ssh" {
   security_group_id = openstack_networking_secgroup_v2.vpn_client_sg.id
 }
 
+# SSH from OpenStack private network (allows server→client maintenance SSH)
 resource "openstack_networking_secgroup_rule_v2" "client_ssh_private" {
   direction         = "ingress"
   ethertype         = "IPv4"
@@ -150,6 +153,9 @@ resource "openstack_networking_secgroup_rule_v2" "client_http" {
   security_group_id = openstack_networking_secgroup_v2.vpn_client_sg.id
 }
 
+# Allow inbound UDP VPN tunnel from private network.
+# Needed so the server can send tunnel packets to the client even when the
+# conntrack state has not yet been established by a client-initiated packet.
 resource "openstack_networking_secgroup_rule_v2" "client_vpn_udp" {
   direction         = "ingress"
   ethertype         = "IPv4"
@@ -161,24 +167,23 @@ resource "openstack_networking_secgroup_rule_v2" "client_vpn_udp" {
 }
 
 # ─────────────────────────────────────────────────────────────
-# NETWORK PORTS & FLOATING IP
+# SERVER PORT — explicit port so the floating IP is attached
+# at creation time (avoids the provider v3 associate API issue).
 # ─────────────────────────────────────────────────────────────
-
-# SERVER PORT — explicit port so the floating IP is attached at creation time.
 resource "openstack_networking_port_v2" "vpn_server_port" {
   name               = "vpn-server-port"
   network_id         = var.private_network_id
   security_group_ids = [openstack_networking_secgroup_v2.vpn_server_sg.id]
 }
 
-# SERVER FLOATING IP — stable address allocated before instances boot
-# so the client can embed it in its WireGuard config at plan time.
+# SERVER FLOATING IP — stable address, allocated before instances
+# so the client can embed it in its service ExecStart at plan time.
 resource "openstack_networking_floatingip_v2" "server_fip" {
   pool    = var.floating_ip_pool
   port_id = openstack_networking_port_v2.vpn_server_port.id
 }
 
-# CLIENT PORT — no floating IP; only reachable via WireGuard tunnel.
+# CLIENT PORT — no floating IP; only reachable via VPN tunnel.
 resource "openstack_networking_port_v2" "vpn_client_port" {
   name               = "vpn-client-port"
   network_id         = var.private_network_id
@@ -192,10 +197,14 @@ resource "openstack_networking_port_v2" "vpn_client_port" {
 #   ssh -i vpn-lab-key.pem ubuntu@<SERVER_FLOATING_IP>
 #   curl http://<SERVER_FLOATING_IP>
 #
-# VPN IMPLEMENTATION: WireGuard (wg0 = 10.10.0.1/24)
-#   - Generates server keypair at runtime with `wg genkey`
-#   - Waits for client public key via SSH (retries up to 6 min)
-#   - Starts wg-quick after key exchange
+# Also acts as jump host to Instance 2 via the VPN tunnel:
+#   ssh -i vpn-lab-key.pem -J ubuntu@<SERVER_FIP> ubuntu@10.10.0.2
+#
+# VPN IMPLEMENTATION:
+#   A Python3 UDP TUN tunnel (vpn-server.service) creates tun0
+#   at 10.10.0.1/24 and forwards packets to/from Instance 2.
+#   No WireGuard or apt-get needed — Python3 is pre-installed
+#   on Ubuntu 22.04 cloud images.
 # ─────────────────────────────────────────────────────────────
 resource "openstack_compute_instance_v2" "vpn_server" {
   name        = "vpn-server"
@@ -223,89 +232,82 @@ echo "=== [$(date -u)] SERVER setup starting ==="
 # Silence sudo hostname warning
 echo "127.0.1.1 $(hostname)" >> /etc/hosts
 
-# Fix DNS before any apt-get calls
-echo "nameserver 8.8.8.8" > /etc/resolv.conf
-
-# Enable IP forwarding (routes VPN traffic between wg0 and ens3)
+# Enable IP forwarding (routes VPN traffic between tun0 and ens3)
 echo 'net.ipv4.ip_forward=1' >> /etc/sysctl.conf
 sysctl -p
 
-# ── Install WireGuard ─────────────────────────────────────────
-apt-get update -y
-apt-get install -y wireguard-tools
+# ── Python3 UDP TUN VPN server ────────────────────────────────
+# No apt-get required. Uses only Python3 standard library +
+# /dev/net/tun (built into the Ubuntu 22.04 kernel).
+# Packets read from tun0 are sent via UDP to the first client
+# that connects; packets received from UDP are written to tun0.
+cat > /usr/local/bin/vpn-server.py <<'PYEOF'
+#!/usr/bin/env python3
+"""Simple UDP TUN tunnel — server side (lab use, no encryption)."""
+import os, socket, struct, select, fcntl, sys
 
-# ── Generate server WireGuard keypair ────────────────────────
-mkdir -p /etc/wireguard
-chmod 700 /etc/wireguard
-wg genkey | tee /etc/wireguard/server_private.key | wg pubkey > /etc/wireguard/server_public.key
-chmod 600 /etc/wireguard/server_private.key
+TUNSETIFF = 0x400454ca
+IFF_TUN   = 0x0001
+IFF_NO_PI = 0x1000
 
-SERVER_PRIVATE=$(cat /etc/wireguard/server_private.key)
-SERVER_PUBLIC=$(cat /etc/wireguard/server_public.key)
+def open_tun(name):
+    f = open('/dev/net/tun', 'r+b', buffering=0)
+    ifr = struct.pack('16sH14s', name.encode(), IFF_TUN | IFF_NO_PI, b'\x00' * 14)
+    fcntl.ioctl(f, TUNSETIFF, ifr)
+    return f
 
-echo "Server public key: $SERVER_PUBLIC"
+def ifup(name, ip, prefix):
+    os.system(f'ip addr flush dev {name} 2>/dev/null || true')
+    os.system(f'ip addr add {ip}/{prefix} dev {name}')
+    os.system(f'ip link set {name} up')
 
-# ── Place SSH key so the server can reach the client ─────────
-mkdir -p /home/ubuntu/.ssh
-chmod 700 /home/ubuntu/.ssh
-cat > /home/ubuntu/.ssh/vpn_key.pem <<'KEYEOF'
-${openstack_compute_keypair_v2.vpn_key.private_key}
-KEYEOF
-chmod 600 /home/ubuntu/.ssh/vpn_key.pem
-chown -R ubuntu:ubuntu /home/ubuntu/.ssh
+port = int(sys.argv[1])
+lip  = sys.argv[2]
+pfx  = sys.argv[3]
 
-cat >> /home/ubuntu/.ssh/config <<'SSHCONF'
+tun = open_tun('tun0')
+ifup('tun0', lip, pfx)
 
-Host 10.0.0.*
-    IdentityFile ~/.ssh/vpn_key.pem
-    StrictHostKeyChecking no
-    User ubuntu
-SSHCONF
-chmod 600 /home/ubuntu/.ssh/config
-chown ubuntu:ubuntu /home/ubuntu/.ssh/config
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+s.bind(('', port))
+print(f'VPN server: tun0={lip}/{pfx}, UDP port={port}', flush=True)
 
-# ── Wait for client to be reachable and fetch its public key ─
-echo "Waiting for vpn-client to be reachable..."
-CLIENT_PUBLIC=""
-for i in $(seq 1 72); do
-    CLIENT_IP=$(ssh -i /home/ubuntu/.ssh/vpn_key.pem \
-        -o StrictHostKeyChecking=no \
-        -o ConnectTimeout=5 \
-        ubuntu@vpn-client \
-        'cat /etc/wireguard/client_public.key 2>/dev/null' 2>/dev/null || true)
-    if [ -n "$CLIENT_IP" ]; then
-        CLIENT_PUBLIC="$CLIENT_IP"
-        echo "Got client public key: $CLIENT_PUBLIC (attempt $i)"
-        break
-    fi
-    echo "Attempt $i/72: client not ready yet, sleeping 5s..."
-    sleep 5
-done
+peer = None
+while True:
+    r, _, _ = select.select([tun.fileno(), s.fileno()], [], [], 10)
+    if tun.fileno() in r:
+        pkt = os.read(tun.fileno(), 4096)
+        if peer:
+            s.sendto(pkt, peer)
+    if s.fileno() in r:
+        pkt, addr = s.recvfrom(4096)
+        peer = addr  # always update — handles client reconnects
+        if len(pkt) > 1:
+            os.write(tun.fileno(), pkt)
+PYEOF
+chmod +x /usr/local/bin/vpn-server.py
 
-if [ -z "$CLIENT_PUBLIC" ]; then
-    echo "ERROR: Could not fetch client public key after 6 minutes"
-    exit 1
-fi
+cat > /etc/systemd/system/vpn-server.service <<'UNIT'
+[Unit]
+Description=Python3 UDP TUN VPN Server (tun0 = 10.10.0.1)
+After=network.target
 
-# ── Write WireGuard server config ────────────────────────────
-cat > /etc/wireguard/wg0.conf <<WGCONF
-[Interface]
-Address = 10.10.0.1/24
-ListenPort = ${var.vpn_port}
-PrivateKey = $SERVER_PRIVATE
+[Service]
+Type=simple
+ExecStartPre=-/sbin/ip link delete tun0
+ExecStart=/usr/bin/python3 /usr/local/bin/vpn-server.py ${var.vpn_port} 10.10.0.1 24
+Restart=always
+RestartSec=3
 
-[Peer]
-PublicKey = $CLIENT_PUBLIC
-AllowedIPs = 10.10.0.2/32
-WGCONF
-chmod 600 /etc/wireguard/wg0.conf
+[Install]
+WantedBy=multi-user.target
+UNIT
 
-wg-quick up wg0
-systemctl enable wg-quick@wg0
+systemctl daemon-reload
+systemctl enable --now vpn-server.service
 
-echo "WireGuard server up — wg0 = 10.10.0.1/24"
-
-# ── Public web server (Python3, zero packages needed) ────────
+# ── Public web server (Python3, zero packages needed) ─────────
 mkdir -p /var/www/html
 cat > /var/www/html/index.html <<'HTML'
 <!DOCTYPE html>
@@ -314,7 +316,7 @@ cat > /var/www/html/index.html <<'HTML'
 <body>
   <h1>VPN SERVER — Instance 1 (OpenStack)</h1>
   <p>This web server is publicly accessible from the internet.</p>
-  <p>Instance 2 is only reachable via the WireGuard VPN tunnel (10.10.0.2).</p>
+  <p>Instance 2 is only reachable via the VPN tunnel (10.10.0.2).</p>
 </body>
 </html>
 HTML
@@ -338,7 +340,26 @@ UNIT
 systemctl daemon-reload
 systemctl enable --now simple-http.service
 
-echo "=== [$(date -u)] SERVER setup done — WireGuard and web server running ==="
+# ── Place SSH key so ubuntu user can reach Instance 2 via VPN ─
+mkdir -p /home/ubuntu/.ssh
+chmod 700 /home/ubuntu/.ssh
+cat > /home/ubuntu/.ssh/vpn_key.pem <<'KEYEOF'
+${openstack_compute_keypair_v2.vpn_key.private_key}
+KEYEOF
+chmod 600 /home/ubuntu/.ssh/vpn_key.pem
+chown -R ubuntu:ubuntu /home/ubuntu/.ssh
+
+cat >> /home/ubuntu/.ssh/config <<'SSHCONF'
+
+Host 10.10.0.*
+    IdentityFile ~/.ssh/vpn_key.pem
+    StrictHostKeyChecking no
+    User ubuntu
+SSHCONF
+chmod 600 /home/ubuntu/.ssh/config
+chown ubuntu:ubuntu /home/ubuntu/.ssh/config
+
+echo "=== [$(date -u)] SERVER setup done — VPN and web server running ==="
 EOF
 
   metadata = { role = "vpn-server" }
@@ -348,7 +369,7 @@ EOF
 # INSTANCE 2 — VPN CLIENT + PRIVATE WEB SERVER
 #
 # NO floating IP — not reachable directly from outside.
-# Accessible ONLY via the WireGuard tunnel from Instance 1:
+# Accessible ONLY via the VPN tunnel from Instance 1:
 #   ssh ubuntu@10.10.0.2        (from Instance 1 shell)
 #   curl http://10.10.0.2       (from Instance 1 shell)
 #
@@ -356,10 +377,13 @@ EOF
 #   ssh -i vpn-lab-key.pem -J ubuntu@<SERVER_FIP> ubuntu@10.10.0.2
 #
 # How the tunnel forms:
-#   1. Client generates its WireGuard keypair and writes public key to disk
-#   2. Server polls the client via SSH until it can read the public key
-#   3. Server writes wg0.conf with client's public key and runs wg-quick up
-#   4. Client polls the server for its public key, then brings up wg0
+#   1. vpn-client.service starts and connects UDP to server floating IP
+#   2. Creates tun0 at 10.10.0.2/24 locally
+#   3. Server creates tun0 at 10.10.0.1/24 (already running)
+#   4. Packets between tun0 interfaces are forwarded via UDP
+#
+# Security groups are stateful — the client-initiated UDP is
+# tracked, so the server's return UDP is automatically allowed.
 # ─────────────────────────────────────────────────────────────
 resource "openstack_compute_instance_v2" "vpn_client" {
   depends_on = [
@@ -392,68 +416,85 @@ echo "=== [$(date -u)] CLIENT setup starting ==="
 # Silence sudo hostname warning
 echo "127.0.1.1 $(hostname)" >> /etc/hosts
 
-# Fix DNS before any apt-get calls
-echo "nameserver 8.8.8.8" > /etc/resolv.conf
+# ── Python3 UDP TUN VPN client ────────────────────────────────
+# Connects to server's floating IP on UDP port ${var.vpn_port}.
+# Creates tun0 at 10.10.0.2/24 and forwards packets to/from server.
+cat > /usr/local/bin/vpn-client.py <<'PYEOF'
+#!/usr/bin/env python3
+"""Simple UDP TUN tunnel — client side (lab use, no encryption).
+Sends a periodic keepalive every 60 s to maintain OpenStack conntrack state,
+preventing the UDP session from expiring when the tunnel is idle.
+"""
+import os, socket, struct, select, fcntl, sys, time
 
-# ── Install WireGuard ─────────────────────────────────────────
-apt-get update -y
-apt-get install -y wireguard-tools
+TUNSETIFF   = 0x400454ca
+IFF_TUN     = 0x0001
+IFF_NO_PI   = 0x1000
+KEEPALIVE_S = 60   # send keepalive every 60 s (conntrack UDP timeout ≈ 180 s)
 
-# ── Generate client WireGuard keypair ────────────────────────
-mkdir -p /etc/wireguard
-chmod 700 /etc/wireguard
-wg genkey | tee /etc/wireguard/client_private.key | wg pubkey > /etc/wireguard/client_public.key
-chmod 600 /etc/wireguard/client_private.key
+def open_tun(name):
+    f = open('/dev/net/tun', 'r+b', buffering=0)
+    ifr = struct.pack('16sH14s', name.encode(), IFF_TUN | IFF_NO_PI, b'\x00' * 14)
+    fcntl.ioctl(f, TUNSETIFF, ifr)
+    return f
 
-CLIENT_PRIVATE=$(cat /etc/wireguard/client_private.key)
-CLIENT_PUBLIC=$(cat /etc/wireguard/client_public.key)
+def ifup(name, ip, prefix):
+    os.system(f'ip addr flush dev {name} 2>/dev/null || true')
+    os.system(f'ip addr add {ip}/{prefix} dev {name}')
+    os.system(f'ip link set {name} up')
 
-echo "Client public key: $CLIENT_PUBLIC"
-echo "Client public key is ready for server to fetch."
+sip  = sys.argv[1]
+port = int(sys.argv[2])
+lip  = sys.argv[3]
+pfx  = sys.argv[4]
 
-# ── Wait for server to publish its public key ────────────────
-echo "Waiting for WireGuard server to be ready..."
-SERVER_PUBLIC=""
-for i in $(seq 1 72); do
-    KEY=$(ssh -o StrictHostKeyChecking=no \
-              -o ConnectTimeout=5 \
-              -i /etc/wireguard/../home/ubuntu/.ssh/authorized_keys \
-              ubuntu@${openstack_networking_floatingip_v2.server_fip.address} \
-              'cat /etc/wireguard/server_public.key 2>/dev/null' 2>/dev/null || true)
-    if [ -n "$KEY" ]; then
-        SERVER_PUBLIC="$KEY"
-        echo "Got server public key: $SERVER_PUBLIC (attempt $i)"
-        break
-    fi
-    echo "Attempt $i/72: server not ready yet, sleeping 5s..."
-    sleep 5
-done
+tun = open_tun('tun0')
+ifup('tun0', lip, pfx)
 
-if [ -z "$SERVER_PUBLIC" ]; then
-    echo "ERROR: Could not fetch server public key after 6 minutes"
-    exit 1
-fi
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+s.connect((sip, port))
+s.send(b'\x00')   # initial keepalive — registers this client with the server
+print(f'VPN client: tun0={lip}/{pfx}, server={sip}:{port}, keepalive={KEEPALIVE_S}s', flush=True)
 
-# ── Write WireGuard client config ────────────────────────────
-cat > /etc/wireguard/wg0.conf <<WGCONF
-[Interface]
-Address = 10.10.0.2/24
-PrivateKey = $CLIENT_PRIVATE
+last_ka = time.time()
+while True:
+    timeout = max(1, KEEPALIVE_S - (time.time() - last_ka))
+    r, _, _ = select.select([tun.fileno(), s.fileno()], [], [], timeout)
+    # Periodic keepalive to keep OpenStack conntrack alive
+    if time.time() - last_ka >= KEEPALIVE_S:
+        s.send(b'\x00')
+        last_ka = time.time()
+    if tun.fileno() in r:
+        pkt = os.read(tun.fileno(), 4096)
+        s.send(pkt)
+    if s.fileno() in r:
+        pkt = s.recv(4096)
+        if len(pkt) > 1:
+            os.write(tun.fileno(), pkt)
+PYEOF
+chmod +x /usr/local/bin/vpn-client.py
 
-[Peer]
-PublicKey = $SERVER_PUBLIC
-Endpoint = ${openstack_networking_floatingip_v2.server_fip.address}:${var.vpn_port}
-AllowedIPs = 10.10.0.1/32
-PersistentKeepalive = 25
-WGCONF
-chmod 600 /etc/wireguard/wg0.conf
+# The server floating IP and VPN port are embedded by OpenTofu at plan time.
+cat > /etc/systemd/system/vpn-client.service <<'UNIT'
+[Unit]
+Description=Python3 UDP TUN VPN Client (tun0 = 10.10.0.2)
+After=network.target
 
-wg-quick up wg0
-systemctl enable wg-quick@wg0
+[Service]
+Type=simple
+ExecStartPre=-/sbin/ip link delete tun0
+ExecStart=/usr/bin/python3 /usr/local/bin/vpn-client.py ${openstack_networking_floatingip_v2.server_fip.address} ${var.vpn_port} 10.10.0.2 24
+Restart=always
+RestartSec=5
 
-echo "WireGuard client up — wg0 = 10.10.0.2/24"
+[Install]
+WantedBy=multi-user.target
+UNIT
 
-# ── Private web server (Python3, zero packages needed) ───────
+systemctl daemon-reload
+systemctl enable --now vpn-client.service
+
+# ── Private web server (Python3, zero packages needed) ────────
 mkdir -p /var/www/html
 cat > /var/www/html/index.html <<'HTML'
 <!DOCTYPE html>
@@ -461,7 +502,7 @@ cat > /var/www/html/index.html <<'HTML'
 <head><title>VPN Client — Instance 2</title></head>
 <body>
   <h1>VPN CLIENT — Instance 2 (OpenStack)</h1>
-  <p>This web server is <strong>PRIVATE</strong> — reachable ONLY via the WireGuard VPN tunnel.</p>
+  <p>This web server is <strong>PRIVATE</strong> — reachable ONLY via the VPN tunnel.</p>
   <p>You cannot access this page directly from the internet.</p>
 </body>
 </html>
@@ -487,13 +528,13 @@ systemctl daemon-reload
 systemctl enable --now simple-http.service
 
 # ── Wait for VPN tunnel to come up ────────────────────────────
-echo "Waiting for wg0 to be established..."
+echo "Waiting for vpn-client.service to establish tun0..."
 for i in $(seq 1 60); do
-    if ip addr show wg0 2>/dev/null | grep -q '10.10.0.2'; then
-        echo "WireGuard tunnel is up (attempt $i)"
+    if ip addr show tun0 2>/dev/null | grep -q '10.10.0.2'; then
+        echo "VPN tunnel is up (attempt $i)"
         break
     fi
-    echo "Attempt $i/60: wg0 not ready yet, sleeping 5s..."
+    echo "Attempt $i/60: tun0 not ready yet, sleeping 5s..."
     sleep 5
 done
 
@@ -503,11 +544,11 @@ sleep 3  # brief stabilisation before tests
 {
     echo "=== VPN TEST RESULTS === $(date -u)"
     echo ""
-    echo "--- wg0 interface ---"
-    ip addr show wg0 2>/dev/null || echo "wg0 not found"
+    echo "--- tun0 interface ---"
+    ip addr show tun0 2>/dev/null || echo "tun0 not found"
     echo ""
-    echo "--- WireGuard status ---"
-    wg show 2>/dev/null || echo "wg show failed"
+    echo "--- vpn-client.service status ---"
+    systemctl status vpn-client.service --no-pager -l | head -20
     echo ""
     echo "--- Ping server VPN IP (10.10.0.1) ---"
     ping -c 4 10.10.0.1 && echo "PING OK" || echo "PING FAILED"

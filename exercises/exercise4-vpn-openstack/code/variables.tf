@@ -23,11 +23,28 @@ variable "os_project_name" {
   default     = "demo"
 }
 
+variable "os_user_domain_id" {
+  description = "Keystone v3 domain ID for the user. DevStack default is 'default'."
+  type        = string
+  default     = "default"
+}
+
+variable "os_project_domain_id" {
+  description = "Keystone v3 domain ID for the project. DevStack default is 'default'."
+  type        = string
+  default     = "default"
+}
+
+variable "os_region_name" {
+  description = "OpenStack region name"
+  type        = string
+  default     = "RegionOne"
+}
+
 variable "private_network_id" {
   description = "ID of the private network to attach both instances to (the 'private' network in DevStack)"
   type        = string
-  # DevStack default private network — run `openstack network list` to confirm
-  default = "14af0ead-ae4d-4265-a82c-d4240dda3959"
+  default     = "14af0ead-ae4d-4265-a82c-d4240dda3959"
 }
 
 variable "floating_ip_pool" {
@@ -39,14 +56,13 @@ variable "floating_ip_pool" {
 variable "image_id" {
   description = "Glance image ID for Ubuntu 22.04. Leave empty to auto-download (~600MB). Set to an existing image ID to skip download."
   type        = string
-  # Reuse the Ubuntu 22.04 image already present in Glance (uploaded during basic-ec2 setup)
-  default = "c493d030-56c8-4626-9067-895338dab982"
+  default     = ""
 }
 
 variable "flavor_name" {
   description = "OpenStack flavor for both instances. Must have at least 1GB RAM and 10GB disk."
   type        = string
-  default     = "m1.ubuntu-vpn"
+  default     = "m1.small"
 }
 
 variable "key_pair_name" {
@@ -56,7 +72,7 @@ variable "key_pair_name" {
 }
 
 variable "vpn_port" {
-  description = "UDP port WireGuard listens on"
+  description = "UDP port the VPN tunnel listens on"
   type        = number
   default     = 51820
 }

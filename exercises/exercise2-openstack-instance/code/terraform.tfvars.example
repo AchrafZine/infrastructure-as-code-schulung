@@ -1,0 +1,13 @@
+# OpenStack authentication - no need to source openrc file
+auth_url             = "http://172.17.7.10/identity"
+os_username          = "demo"
+os_password          = "secret"
+os_project_name      = "demo"
+
+# Network settings
+private_network_id   = "14af0ead-ae4d-4265-a82c-d4240dda3959"
+floating_ip_pool     = "public"
+
+# Compute settings
+image_id             = "c493d030-56c8-4626-9067-895338dab982"
+flavor_name          = "m1.ubuntu-vpn"

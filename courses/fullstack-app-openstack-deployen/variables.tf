@@ -25,6 +25,24 @@ variable "os_project_name" {
   default     = "demo"
 }
 
+variable "os_user_domain_id" {
+  description = "Keystone domain ID for the user (required for Keystone v3). DevStack default is 'default'."
+  type        = string
+  default     = "default"
+}
+
+variable "os_project_domain_id" {
+  description = "Keystone domain ID for the project (required for Keystone v3). DevStack default is 'default'."
+  type        = string
+  default     = "default"
+}
+
+variable "os_region_name" {
+  description = "OpenStack region name"
+  type        = string
+  default     = "RegionOne"
+}
+
 # ─── OpenStack network ────────────────────────────────────────────────────────
 
 variable "private_network_id" {
@@ -85,8 +103,7 @@ variable "app_source_path" {
   description = <<-EOT
     Absolute or relative path to the local directory that contains the fullstack app
     (the folder with docker-compose.yml, backend/, frontend/, database/).
-    Defaults to ../../simple-fullstack-app relative to this module, which resolves
-    to /home/junior/simple-fullstack-app in the standard project layout.
+    Defaults to ../../simple-fullstack-app relative to this module.
     Has no effect when git_repo_url is set.
   EOT
   type        = string
@@ -103,6 +120,18 @@ variable "git_repo_url" {
   EOT
   type        = string
   default     = ""
+}
+
+variable "devstack_host_ip" {
+  description = <<-EOT
+    External IP of the DevStack host machine (e.g. 172.17.7.10).
+    The floating IP (172.24.4.x) is only reachable from the DevStack host itself.
+    A DNAT iptables rule is added by local-exec to forward traffic from this IP
+    to the VM's floating IP, making the app reachable from any machine on the
+    university network.
+  EOT
+  type    = string
+  default = "172.17.7.10"
 }
 
 variable "compose_services" {

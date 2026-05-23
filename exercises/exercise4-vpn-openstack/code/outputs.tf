@@ -40,11 +40,6 @@ output "test5_http_instance2_via_vpn" {
   value       = "curl http://10.10.0.2"
 }
 
-output "test6_ping_instance2_via_vpn" {
-  description = "✅ Test 6: Ping Instance 2 via VPN — run this from INSIDE Instance 1"
-  value       = "ping -c 4 10.10.0.2"
-}
-
 # ── Jump-host shortcuts (run from your machine) ───────────────
 
 output "jump_ssh_instance2" {
@@ -72,11 +67,4 @@ output "check_client_log" {
 output "wg_status_server" {
   description = "Check WireGuard peer status on Instance 1"
   value       = "ssh -i ${local.key_file} ubuntu@${local.fip} 'sudo wg show'"
-}
-
-# ── Destroy reminder ─────────────────────────────────────────
-
-output "destroy_command" {
-  description = "Clean up all resources"
-  value       = "tofu destroy -auto-approve && rm -f ${local.key_file}"
 }
