@@ -2,17 +2,53 @@
 terraform {
   required_providers {
     aws = {
-      # Verwendet den AWS Provider von OpenTofu
-      source  = "opentofu/aws"
+      source  = "hashicorp/aws"
+      version = "~> 5.0"
+    }
+    tls = {
+      source  = "hashicorp/tls"
+      version = "~> 4.0"
+    }
+    local = {
+      source  = "hashicorp/local"
+      version = "~> 2.0"
     }
   }
 }
+
 # AWS Provider (Region festlegen)
 provider "aws" {
   # Region, in der alle Ressourcen erstellt werden
   region = "us-east-1" 
 }
 
+# ---------------------------------------------------------------------------
+# SSH key pair — automatisch generiert, kein manuelles Erstellen nötig
+# ---------------------------------------------------------------------------
+
+# RSA 4096-bit Private Key im Speicher generieren
+resource "tls_private_key" "sshconnect_key" {
+  algorithm = "RSA"
+  rsa_bits  = 4096
+}
+
+# Public Key in AWS registrieren, damit EC2 ihn der Instanz hinzufügt
+resource "aws_key_pair" "sshconnect" {
+  key_name   = "sshconnect-key"
+  public_key = tls_private_key.sshconnect_key.public_key_openssh
+
+  tags = {
+    Name      = "sshconnect-key"
+    ManagedBy = "OpenTofu"
+  }
+}
+
+# Private Key lokal speichern, damit SSH-Verbindung möglich ist
+resource "local_file" "private_key" {
+  content         = tls_private_key.sshconnect_key.private_key_pem
+  filename        = "${path.module}/sshconnect-key.pem"
+  file_permission = "0400" # nur lesbar durch Besitzer (von SSH verlangt)
+}
 
 # 1. Dynamische Auswahl eines Ubuntu AMIs
 data "aws_ami" "ubuntu" {
@@ -27,17 +63,7 @@ data "aws_ami" "ubuntu" {
   }
 }
 
-# 2. SSH Key Pair (für Zugriff auf EC2)
-resource "aws_key_pair" "sshconnect" {
-  # Name der Key Pair in AWS
-  key_name   = "sshconnect-key"
-
-  # Öffentlicher Schlüssel aus deinem lokalen Rechner
-  # Dieser wird auf AWS gespeichert
-  public_key = file("~/.ssh/id_rsa.pub") 
-}
-
-# 3. Security Group (Firewall Regeln)
+# 2. Security Group (Firewall Regeln)
 resource "aws_security_group" "allow_sshconnect" {
   name        = "allow_sshconnect"
   description = "Allow SSH inbound traffic"
@@ -52,7 +78,7 @@ resource "aws_security_group" "allow_sshconnect" {
     # Sicherheitsrisiko:
     # Zugriff von allen IP-Adressen erlaubt
     # Besser: eigene IP verwenden (z.B. "X.X.X.X/32")
-    cidr_blocks = ["0.0.0.0/0"] # Limitez à votre IP pour plus de sécurité
+    cidr_blocks = ["0.0.0.0/0"] # Besser: auf eigene IP beschränken
   }
 
   # Eingehender HTTP Traffic (Port 80)
@@ -73,8 +99,7 @@ resource "aws_security_group" "allow_sshconnect" {
   }
 }
 
-# 4. EC2 Instanz erstellen
-
+# 3. EC2 Instanz erstellen
 resource "aws_instance" "ssh-server" {
 
   # Verwendet das dynamisch gefundene Ubuntu AMI
@@ -83,12 +108,13 @@ resource "aws_instance" "ssh-server" {
   # Instanz-Typ (kostenlos im Free Tier)
   instance_type = "t2.micro"
 
-  # SSH Zugriff konfigurieren
+  # SSH Zugriff konfigurieren — automatisch generierter Schlüssel
   key_name      = aws_key_pair.sshconnect.key_name 
 
   # Security Group zuweisen
-  vpc_security_group_ids = [aws_security_group.allow_sshconnect.id]   # 
-  associate_public_ip_address = true    
+  vpc_security_group_ids = [aws_security_group.allow_sshconnect.id]
+  associate_public_ip_address = true
+
   # Automatisches Setup beim Start (User Data)
   user_data = <<-EOF
             #!/bin/bash
@@ -117,4 +143,14 @@ resource "aws_instance" "ssh-server" {
 output "instance_public_ip" {
   # Gibt die Public IP der EC2 Instanz aus
   value = aws_instance.ssh-server.public_ip
+}
+
+output "ssh_command" {
+  description = "SSH command to connect to the instance using auto-generated key"
+  value       = "ssh -i ${local_file.private_key.filename} ubuntu@${aws_instance.ssh-server.public_ip}"
+}
+
+output "private_key_path" {
+  description = "Path to the auto-generated private key file"
+  value       = local_file.private_key.filename
 }

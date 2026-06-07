@@ -16,18 +16,6 @@ variable "instance_type" {
   default     = "t2.micro"
 }
 
-variable "key_name" {
-  description = "Name of the SSH key pair that already exists in AWS"
-  type        = string
-  default     = "my-key-pair"
-}
-
-variable "private_key_path" {
-  description = "Path to the local .pem file matching key_name — embedded into the client for SSH key exchange"
-  type        = string
-  default     = "my-key-pair.pem"
-}
-
 variable "vpn_port" {
   description = "UDP port WireGuard listens on"
   type        = number

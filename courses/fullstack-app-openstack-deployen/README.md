@@ -61,6 +61,13 @@ Browser  ──►  http://172.17.7.10:8080
 
 This section is for anyone setting up the environment from scratch on a fresh machine.
 
+> **⚠ Ubuntu version requirement:** DevStack only supports **Ubuntu 22.04 (Jammy)** or **Ubuntu 24.04 (Noble)**. Ubuntu 26.04 is NOT supported.
+> Check your version with `lsb_release -c -s`. If you see `resolute`, you must either:
+> - Reinstall with Ubuntu 24.04, or
+> - Force it with `FORCE=yes ./stack.sh` (may break due to Python 3.14 / dependency mismatches)
+>
+> **Start with Ubuntu 24.04 LTS Server for the smoothest experience.**
+
 ### Step 1 — Uninstall any previous OpenStack / DevStack installation
 
 If DevStack was previously installed, remove it cleanly before reinstalling.
@@ -137,28 +144,74 @@ cd devstack
 
 #### 2c. Create `local.conf`
 
-Find your external network interface first:
+First, find your machine's primary IP and network interface. Run:
+
 ```bash
-ip route | grep default   # note the interface name, e.g. eth0
+ip route | grep default
 ```
 
-Then create `local.conf`:
+Example output — what each field means:
+```
+default via 10.0.2.2 dev enp0s3 proto dhcp src 10.0.2.15 metric 100
+                 │           │              │
+                 │           └── INTERFACE   └── YOUR_IP (use this for HOST_IP)
+                 └── gateway (ignore)
+```
+
+Now extract those two values automatically and write `local.conf`:
+
 ```bash
-cat > local.conf << 'EOF'
+HOST_IP=$(ip route get 1.1.1.1 | grep -oP 'src \K[\d.]+')
+IFACE=$(ip route | grep default | awk '{print $5}')
+
+echo "HOST_IP=$HOST_IP"        # e.g. 10.0.2.15 or 172.17.7.10
+echo "INTERFACE=$IFACE"        # e.g. enp0s3 or eth0
+
+cat > local.conf << EOF
 [[local|localrc]]
-HOST_IP=172.17.7.10
+HOST_IP=${HOST_IP}
 ADMIN_PASSWORD=secret
 DATABASE_PASSWORD=secret
 RABBIT_PASSWORD=secret
 SERVICE_PASSWORD=secret
-PUBLIC_INTERFACE=eth0
+PUBLIC_INTERFACE=${IFACE}
 disable_service tempest
 EOF
+
+# Verify it looks correct:
+cat local.conf
 ```
 
-> Replace `172.17.7.10` with your machine's actual IP if different, and `eth0` with the interface name from the `ip route` command above.
+> **VirtualBox / NAT:** Your IP will likely be `10.0.2.15` and interface `enp0s3`. This is normal.  
+> **Dedicated server / university lab machine:** Your IP might be `172.17.x.x` or similar.
 
-#### 2d. Run the installer
+#### 2d. **PRE-FLIGHT CHECK — Verify internet / DNS**
+DevStack downloads many packages and git repositories. Without working DNS, `./stack.sh` will fail.
+
+```bash
+# Test DNS resolution — must succeed
+ping -c 1 github.com
+# Or:
+nslookup github.com
+
+# Test git cloning — must succeed
+git ls-remote https://opendev.org/openstack/devstack HEAD
+```
+
+> **If DNS fails ("Temporary failure in name resolution"):**
+>
+> **VirtualBox / NAT network:** The VM's `/etc/resolv.conf` may point to a non-working DNS.
+> 1. Check your current DNS: `cat /etc/resolv.conf`
+> 2. Temporarily set a working DNS: `sudo bash -c 'echo "nameserver 8.8.8.8" > /etc/resolv.conf'`
+> 3. Re-test: `ping -c 1 github.com`
+> 4. If it works, make the DNS permanent by editing `/etc/systemd/resolved.conf` or your netplan config.
+>
+> **University / restricted network:** Some networks block GitHub or limit DNS. Try:
+> 1. `ping 8.8.8.8` — if this works but `ping github.com` fails, it's purely DNS.
+> 2. If `ping 8.8.8.8` also fails, there's no internet route — check your network configuration.
+> 3. If behind a proxy, export `http_proxy`/`https_proxy` before running `./stack.sh`.
+
+#### 2e. Run the installer
 
 ```bash
 ./stack.sh

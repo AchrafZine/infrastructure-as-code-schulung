@@ -10,7 +10,7 @@ output "server_http" {
 
 output "ssh_instance1" {
   description = "Test 2: SSH directly to Instance 1 from your machine (should work)"
-  value       = "ssh -i ${var.key_name}.pem ubuntu@${aws_eip.vpn_server_ip.public_ip}"
+  value       = "ssh -i ${local_file.private_key.filename} ubuntu@${aws_eip.vpn_server_ip.public_ip}"
 }
 
 output "ssh_instance2_from_instance1" {
@@ -23,22 +23,27 @@ output "http_instance2_from_instance1" {
   value       = "curl http://10.10.0.2"
 }
 
+output "private_key_path" {
+  description = "Path to the auto-generated private key file saved on this machine"
+  value       = local_file.private_key.filename
+}
+
 output "check_server_log" {
   description = "Read the server (Instance 1) setup log"
-  value       = "ssh -i ${var.key_name}.pem ubuntu@${aws_eip.vpn_server_ip.public_ip} 'sudo cat /var/log/userdata.log'"
+  value       = "ssh -i ${local_file.private_key.filename} ubuntu@${aws_eip.vpn_server_ip.public_ip} 'sudo cat /var/log/userdata.log'"
 }
 
 output "check_client_log" {
   description = "Read the client (Instance 2) setup log via jump host"
-  value       = "ssh -i ${var.key_name}.pem -J ubuntu@${aws_eip.vpn_server_ip.public_ip} ubuntu@10.10.0.2 'sudo cat /var/log/userdata.log'"
+  value       = "ssh -i ${local_file.private_key.filename} -J ubuntu@${aws_eip.vpn_server_ip.public_ip} ubuntu@10.10.0.2 'sudo cat /var/log/userdata.log'"
 }
 
 output "check_vpn_result" {
   description = "Read VPN test results from Instance 2 via jump host"
-  value       = "ssh -i ${var.key_name}.pem -J ubuntu@${aws_eip.vpn_server_ip.public_ip} ubuntu@10.10.0.2 'cat /home/ubuntu/vpn_test.txt'"
+  value       = "ssh -i ${local_file.private_key.filename} -J ubuntu@${aws_eip.vpn_server_ip.public_ip} ubuntu@10.10.0.2 'cat /home/ubuntu/vpn_test.txt'"
 }
 
 output "wg_status_server" {
   description = "Check WireGuard status on Instance 1"
-  value       = "ssh -i ${var.key_name}.pem ubuntu@${aws_eip.vpn_server_ip.public_ip} 'sudo wg show'"
+  value       = "ssh -i ${local_file.private_key.filename} ubuntu@${aws_eip.vpn_server_ip.public_ip} 'sudo wg show'"
 }

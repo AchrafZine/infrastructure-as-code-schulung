@@ -18,9 +18,14 @@ output "security_group_id" {
   value       = aws_security_group.web_sg.id
 }
 
+output "private_key_path" {
+  description = "Path to the auto-generated private key file saved on this machine"
+  value       = local_file.private_key.filename
+}
+
 output "ssh_command" {
   description = "SSH command to connect to the instance"
-  value       = "ssh -i ${var.key_name}.pem ubuntu@${aws_eip.web_eip.public_ip}"
+  value       = "ssh -i ${local_file.private_key.filename} ubuntu@${aws_eip.web_eip.public_ip}"
 }
 
 output "website_url" {

@@ -4,11 +4,47 @@ terraform {
       source  = "hashicorp/aws"
       version = "~> 5.0"
     }
+    tls = {
+      source  = "hashicorp/tls"
+      version = "~> 4.0"
+    }
+    local = {
+      source  = "hashicorp/local"
+      version = "~> 2.0"
+    }
   }
 }
 
 provider "aws" {
   region = var.aws_region
+}
+
+# ---------------------------------------------------------------------------
+# SSH key pair — generated automatically, no manual creation required
+# ---------------------------------------------------------------------------
+
+# Generate an RSA 4096-bit private key in memory
+resource "tls_private_key" "web_key" {
+  algorithm = "RSA"
+  rsa_bits  = 4096
+}
+
+# Register the public key in AWS so EC2 can inject it into the instance
+resource "aws_key_pair" "web_keypair" {
+  key_name   = "${var.instance_name}-key"
+  public_key = tls_private_key.web_key.public_key_openssh
+
+  tags = {
+    Name      = "${var.instance_name}-key"
+    ManagedBy = "OpenTofu"
+  }
+}
+
+# Save the private key locally so you can SSH into the instance
+resource "local_file" "private_key" {
+  content         = tls_private_key.web_key.private_key_pem
+  filename        = "${path.module}/${var.instance_name}-key.pem"
+  file_permission = "0400" # owner read-only (required by SSH)
 }
 
 # Security Group allowing SSH and HTTP
@@ -44,11 +80,11 @@ resource "aws_security_group" "web_sg" {
   }
 }
 
-# EC2 Instance with Amazon Linux 2023
+# EC2 Instance with Ubuntu 22.04
 resource "aws_instance" "web_server" {
   ami                    = var.ami_id
   instance_type          = var.instance_type
-  key_name               = var.key_name
+  key_name               = aws_key_pair.web_keypair.key_name
   vpc_security_group_ids = [aws_security_group.web_sg.id]
 
   user_data = <<-EOF

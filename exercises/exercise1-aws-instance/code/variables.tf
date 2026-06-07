@@ -5,7 +5,7 @@ variable "aws_region" {
 }
 
 variable "ami_id" {
-  description = "AMI ID for EC2 instance - Amazon Linux 2023 (us-east-1)"
+  description = "AMI ID for EC2 instance - Ubuntu 22.04 LTS (us-east-1)"
   type        = string
   default     = "ami-0c7217cdde317cfec"
 }
@@ -20,10 +20,4 @@ variable "instance_name" {
   description = "Name tag for EC2 instance"
   type        = string
   default     = "Basic-Web-Server"
-}
-
-variable "key_name" {
-  description = "SSH key pair name (must exist in AWS)"
-  type        = string
-  default     = "my-key-pair"
 }

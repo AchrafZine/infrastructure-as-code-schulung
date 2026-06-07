@@ -12,46 +12,19 @@
 ## Prerequisites
 - AWS CLI configured (`aws sts get-caller-identity`)
 - OpenTofu installed (`tofu version`)
-- SSH key pair in AWS (create one if not exists)
 
-## Step 1: Create an SSH Key Pair
+> **Kein manuelles SSH-Schlüsselpaar nötig** — der Private Key wird automatisch von OpenTofu generiert
+> und als `<instance_name>-key.pem` im aktuellen Verzeichnis gespeichert.
 
-### Via AWS CLI (Recommended):
+## Schritt 1: OpenTofu initialisieren
+
 ```bash
-# Create a new key pair
-aws ec2 create-key-pair \
-    --key-name my-key-pair \
-    --key-type rsa \
-    --key-format pem \
-    --query "KeyMaterial" \
-    --output text > my-key-pair.pem
-
-# Set correct permissions (required for SSH)
-chmod 400 my-key-pair.pem
-
-# Verify the key was created
-aws ec2 describe-key-pairs --key-names my-key-pair --region us-east-1
+tofu init
 ```
 
-**Expected output:**
-```json
-{
-    "KeyPairs": [
-        {
-            "KeyPairId": "key-xxxxxxxxxxxxx",
-            "KeyType": "rsa",
-            "Tags": [],
-            "CreateTime": "2026-05-14T00:00:00.000000+00:00",
-            "KeyName": "my-key-pair",
-            "KeyFingerprint": "xx:xx:xx:xx:xx:xx:xx:xx:xx:xx:xx:xx:xx:xx:xx:xx:xx:xx:xx:xx"
-        }
-    ]
-}
-```
+Lädt die benötigten Provider herunter (AWS, TLS, local).
 
-> **Important:** Save the `.pem` file securely. You cannot download it again if lost.
-
-## Step 2: Configure OpenTofu Files
+## Schritt 2: OpenTofu Files
 
 Create the following files in your project directory:
 
@@ -66,11 +39,47 @@ terraform {
       source  = "hashicorp/aws"
       version = "~> 5.0"
     }
+    tls = {
+      source  = "hashicorp/tls"
+      version = "~> 4.0"
+    }
+    local = {
+      source  = "hashicorp/local"
+      version = "~> 2.0"
+    }
   }
 }
 
 provider "aws" {
   region = var.aws_region
+}
+
+# ---------------------------------------------------------------------------
+# SSH key pair — generated automatically, no manual creation required
+# ---------------------------------------------------------------------------
+
+# Generate an RSA 4096-bit private key in memory
+resource "tls_private_key" "web_key" {
+  algorithm = "RSA"
+  rsa_bits  = 4096
+}
+
+# Register the public key in AWS so EC2 can inject it into the instance
+resource "aws_key_pair" "web_keypair" {
+  key_name   = "${var.instance_name}-key"
+  public_key = tls_private_key.web_key.public_key_openssh
+
+  tags = {
+    Name      = "${var.instance_name}-key"
+    ManagedBy = "OpenTofu"
+  }
+}
+
+# Save the private key locally so you can SSH into the instance
+resource "local_file" "private_key" {
+  content         = tls_private_key.web_key.private_key_pem
+  filename        = "${path.module}/${var.instance_name}-key.pem"
+  file_permission = "0400"
 }
 
 # Security Group allowing SSH and HTTP
@@ -106,11 +115,11 @@ resource "aws_security_group" "web_sg" {
   }
 }
 
-# EC2 Instance with Amazon Linux 2023
+# EC2 Instance with Ubuntu 22.04
 resource "aws_instance" "web_server" {
   ami                    = var.ami_id
   instance_type          = var.instance_type
-  key_name               = var.key_name
+  key_name               = aws_key_pair.web_keypair.key_name
   vpc_security_group_ids = [aws_security_group.web_sg.id]
 
   user_data = <<-EOF
@@ -154,7 +163,7 @@ variable "aws_region" {
 }
 
 variable "ami_id" {
-  description = "AMI ID for EC2 instance - Amazon Linux 2023 (us-east-1)"
+  description = "AMI ID for EC2 instance - Ubuntu 22.04 LTS (us-east-1)"
   type        = string
   default     = "ami-0c7217cdde317cfec"
 }
@@ -169,12 +178,6 @@ variable "instance_name" {
   description = "Name tag for EC2 instance"
   type        = string
   default     = "Basic-Web-Server"
-}
-
-variable "key_name" {
-  description = "SSH key pair name (must exist in AWS)"
-  type        = string
-  default     = "my-key-pair"
 }
 ```
 </details>
@@ -203,9 +206,14 @@ output "security_group_id" {
   value       = aws_security_group.web_sg.id
 }
 
+output "private_key_path" {
+  description = "Path to the auto-generated private key file saved on this machine"
+  value       = local_file.private_key.filename
+}
+
 output "ssh_command" {
-  description = "SSH command to connect to the instance"
-  value       = "ssh -i ${var.key_name}.pem ubuntu@${aws_eip.web_eip.public_ip}"
+  description = "SSH command to connect to the instance using auto-generated key"
+  value       = "ssh -i ${local_file.private_key.filename} ubuntu@${aws_eip.web_eip.public_ip}"
 }
 
 output "website_url" {
@@ -215,10 +223,10 @@ output "website_url" {
 ```
 </details>
 
-## Step 3: Deploy the EC2 Instance
+## Schritt 2: Deploy the EC2 Instance
 
 ```bash
-# Initialize OpenTofu (downloads AWS provider)
+# Initialize OpenTofu (downloads AWS + TLS + local providers)
 tofu init
 
 # Review what will be created
@@ -237,7 +245,7 @@ aws_instance.web_server: Creation complete after 34s
 aws_eip.web_eip: Creating...
 aws_eip.web_eip: Creation complete after 4s
 
-Apply complete! Resources: 3 added, 0 changed, 0 destroyed.
+Apply complete! Resources: 4 added, 0 changed, 0 destroyed.
 
 Outputs:
 
@@ -245,11 +253,14 @@ instance_id = "i-xxxxxxxxxxxxxxxxx"
 public_dns = "ec2-xxx-xxx-xxx-xxx.compute-1.amazonaws.com"
 public_ip = "xxx.xxx.xxx.xxx"
 security_group_id = "sg-xxxxxxxxxxxxxxxxx"
-ssh_command = "ssh -i my-key-pair.pem ubuntu@xxx.xxx.xxx.xxx"
+private_key_path = "/pfad/zu/Basic-Web-Server-key.pem"
+ssh_command = "ssh -i ./Basic-Web-Server-key.pem ubuntu@xxx.xxx.xxx.xxx"
 website_url = "http://xxx.xxx.xxx.xxx"
 ```
 
-## Step 4: Wait for Instance Initialization
+> Der Private Key (`Basic-Web-Server-key.pem`) wird automatisch im Projektverzeichnis gespeichert.
+
+## Schritt 3: Wait for Instance Initialization
 
 The user_data script needs time to install Apache. Wait 90 seconds:
 
@@ -258,7 +269,7 @@ echo "Waiting 90 seconds for Apache to install..."
 sleep 90
 ```
 
-## Step 5: Test the Deployment
+## Schritt 4: Test the Deployment
 
 ### Test 1: Web Server Access
 ```bash
@@ -274,7 +285,7 @@ curl $(tofu output -raw website_url)
 
 ### Test 2: SSH Connection
 ```bash
-ssh -i my-key-pair.pem ubuntu@$(tofu output -raw public_ip)
+ssh -i $(tofu output -raw private_key_path) ubuntu@$(tofu output -raw public_ip)
 ```
 
 **Expected output:**
@@ -311,9 +322,9 @@ sudo systemctl status apache2
      Memory: 5.4M
         CPU: 61ms
      CGroup: /system.slice/apache2.service
-             ├─2163 /usr/sbin/apache2 -k start
-             ├─2165 /usr/sbin/apache2 -k start
-             └─2166 /usr/sbin/apache2 -k start
+              ├─2163 /usr/sbin/apache2 -k start
+              ├─2165 /usr/sbin/apache2 -k start
+              └─2166 /usr/sbin/apache2 -k start
 ```
 
 ### Test 4: View Web Page Content (from within SSH)
@@ -339,15 +350,16 @@ instance_id = "i-0bb6241f7795d0d64"
 public_dns = "ec2-32-195-228-156.compute-1.amazonaws.com"
 public_ip = "32.195.228.156"
 security_group_id = "sg-097b4e17cdf791dff"
-ssh_command = "ssh -i my-key-pair.pem ubuntu@32.195.228.156"
+private_key_path = "./Basic-Web-Server-key.pem"
+ssh_command = "ssh -i ./Basic-Web-Server-key.pem ubuntu@32.195.228.156"
 website_url = "http://32.195.228.156"
 ```
 
-## Step 6: Modify the Web Page (Optional)
+## Schritt 5: Modify the Web Page (Optional)
 
 ```bash
 # SSH into the instance
-ssh -i my-key-pair.pem ubuntu@$(tofu output -raw public_ip)
+ssh -i $(tofu output -raw private_key_path) ubuntu@$(tofu output -raw public_ip)
 
 # Edit the webpage
 sudo nano /var/www/html/index.html
@@ -361,7 +373,7 @@ exit
 curl $(tofu output -raw website_url)
 ```
 
-## Step 7: Access the Web Page from a Browser (Optional)
+## Schritt 6: Access the Web Page from a Browser (Optional)
 
 After deployment, you can access your web page in two ways:
 
@@ -421,11 +433,11 @@ echo "Open this URL in your browser: $(tofu output -raw website_url)"
 |-------|----------|
 | **Page doesn't load** | Wait 90 seconds for Apache to finish installing |
 | **Connection refused** | Check security group allows port 80: `tofu output security_group_id` |
-| **Page shows error** | Verify Apache is running: `ssh -i my-key-pair.pem ubuntu@$(tofu output -raw public_ip) "sudo systemctl status apache2"` |
+| **Page shows error** | Verify Apache is running: `ssh -i $(tofu output -raw private_key_path) ubuntu@$(tofu output -raw public_ip) "sudo systemctl status apache2"` |
 | **Can't reach site** | Ensure you're using `http://` not `https://` (we didn't configure SSL) |
 
 
-## Step 8: Clean Up Resources
+## Schritt 7: Clean Up Resources
 
 When finished, destroy all resources to avoid charges:
 
@@ -433,11 +445,8 @@ When finished, destroy all resources to avoid charges:
 # Destroy infrastructure
 tofu destroy -auto-approve
 
-# Delete the key pair from AWS (optional)
-aws ec2 delete-key-pair --key-name my-key-pair --region us-east-1
-
 # Remove local key file (optional)
-rm my-key-pair.pem
+rm -f ./Basic-Web-Server-key.pem
 ```
 
 **Expected output during destroy:**
@@ -449,7 +458,7 @@ aws_instance.web_server: Destruction complete
 aws_security_group.web_sg: Destroying... [id=sg-xxxxxxxxxxxxxxxxx]
 aws_security_group.web_sg: Destruction complete
 
-Destroy complete! Resources: 3 destroyed.
+Destroy complete! Resources: 4 destroyed.
 ```
 
 ## Troubleshooting
@@ -457,10 +466,9 @@ Destroy complete! Resources: 3 destroyed.
 | Issue | Solution |
 |-------|----------|
 | **SSH Permission denied** | Use correct username: `ubuntu@` (not `ec2-user@`) |
-| **Key permissions error** | Run `chmod 400 my-key-pair.pem` |
+| **Key permissions error** | The auto-generated key already has correct permissions (`chmod 400`) |
 | **Connection timeout** | Check security group allows port 22 and 80 |
 | **"dnf: command not found"** | Your AMI is Ubuntu, use `apt` instead of `dnf` |
-| **Key fingerprint mismatch** | Delete and recreate key pair (Step 1) |
 
 ## Cost Information
 
@@ -471,8 +479,7 @@ Destroy complete! Resources: 3 destroyed.
 
 ## Important Notes
 
-1. **Never commit `.pem` files or `terraform.tfstate` to Git**
+1. **Never commit `.pem` files or `terraform.tfstate` to Git** — add `*.pem` to `.gitignore`
 2. **Always destroy resources when not in use** to avoid charges
 3. **User data script only runs on first boot** - destroy and recreate to apply changes
-
-
+4. **Der SSH-Schlüssel wird automatisch generiert** — kein manuelles `aws ec2 create-key-pair` oder `chmod 400` nötig

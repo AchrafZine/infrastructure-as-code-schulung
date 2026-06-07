@@ -43,9 +43,10 @@ Your machine
 | `aws_region` | `us-east-1` | AWS region to deploy in |
 | `instance_type` | `t2.micro` | EC2 instance type (free-tier eligible) |
 | `ami_id` | `""` (auto) | Leave empty to auto-select latest Ubuntu 22.04, or set a specific AMI ID |
-| `key_name` | `my-key-pair` | Name of your existing SSH key pair in AWS |
-| `private_key_path` | `my-key-pair.pem` | Path to your local `.pem` key file (embedded into instances for WireGuard key exchange) |
 | `vpn_port` | `51820` | UDP port WireGuard listens on |
+
+> **Kein manuelles SSH-Schlüsselpaar nötig** — der Private Key (`vpn-lab-key.pem`) wird
+> automatisch von OpenTofu generiert und im Projektverzeichnis gespeichert.
 
 ---
 
@@ -62,26 +63,7 @@ aws ec2 describe-security-groups \
 tofu destroy -auto-approve
 ```
 
-**2. Ensure your key pair exists in AWS:**
-```bash
-aws ec2 describe-key-pairs --key-names my-key-pair --region us-east-1
-```
-If it doesn't exist, create it:
-```bash
-aws ec2 create-key-pair \
-  --key-name my-key-pair \
-  --key-type rsa \
-  --query "KeyMaterial" \
-  --output text > my-key-pair.pem
-chmod 400 my-key-pair.pem
-```
-
-**3. Ensure your `.pem` file is in the project directory:**
-```bash
-ls -la my-key-pair.pem   # Must exist here
-```
-
-**4. Confirm AWS credentials work:**
+**2. Confirm AWS credentials work:**
 ```bash
 aws sts get-caller-identity
 ```
@@ -93,12 +75,14 @@ aws sts get-caller-identity
 ```bash
 cd opentofu/basic-ec2
 
-tofu init          # Download AWS provider (first time only)
+tofu init          # Download AWS + TLS + local providers (first time only)
 tofu apply -auto-approve
 
 # Wait 5 minutes for both instances to finish bootstrapping
 sleep 300
 ```
+
+> Der SSH-Key (`vpn-lab-key.pem`) wird automatisch während `tofu apply` generiert.
 
 ---
 
@@ -106,7 +90,7 @@ sleep 300
 
 ### ✅ Test 1 — SSH from your machine to Instance 1 (should work)
 ```bash
-ssh -i my-key-pair.pem ubuntu@$(tofu output -raw server_ip)
+ssh -i $(tofu output -raw private_key_path) ubuntu@$(tofu output -raw server_ip)
 ```
 **Expected:** You get a shell prompt on Instance 1.
 
@@ -176,7 +160,7 @@ aws ec2 describe-instances \
   --query "Reservations[*].Instances[*].PublicIpAddress" \
   --output text
 
-ssh -i my-key-pair.pem ubuntu@<INSTANCE2_PUBLIC_IP>
+ssh -i $(tofu output -raw private_key_path) ubuntu@<INSTANCE2_PUBLIC_IP>
 ```
 **Expected:** `ssh: connect to host ... port 22: Connection timed out`
 
@@ -201,7 +185,7 @@ ping -c 4 10.10.0.2
 
 ### ✅ Test 10 — Verify WireGuard peer handshake (from your machine)
 ```bash
-ssh -i my-key-pair.pem ubuntu@$(tofu output -raw server_ip) 'sudo wg show'
+ssh -i $(tofu output -raw private_key_path) ubuntu@$(tofu output -raw server_ip) 'sudo wg show'
 ```
 **Expected:**
 ```
@@ -223,4 +207,5 @@ peer: <client-public-key>
 
 ```bash
 tofu destroy -auto-approve
-```
+# Optional: remove auto-generated key
+rm -f ./vpn-lab-key.pem

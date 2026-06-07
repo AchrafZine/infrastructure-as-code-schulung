@@ -4,11 +4,47 @@ terraform {
       source  = "hashicorp/aws"
       version = "~> 5.0"
     }
+    tls = {
+      source  = "hashicorp/tls"
+      version = "~> 4.0"
+    }
+    local = {
+      source  = "hashicorp/local"
+      version = "~> 2.0"
+    }
   }
 }
 
 provider "aws" {
   region = var.aws_region
+}
+
+# ---------------------------------------------------------------------------
+# SSH key pair — generated automatically, no manual creation required
+# ---------------------------------------------------------------------------
+
+# Generate an RSA 4096-bit private key in memory
+resource "tls_private_key" "vpn_key" {
+  algorithm = "RSA"
+  rsa_bits  = 4096
+}
+
+# Register the public key in AWS so EC2 can inject it into the instance
+resource "aws_key_pair" "vpn_keypair" {
+  key_name   = "vpn-lab-key"
+  public_key = tls_private_key.vpn_key.public_key_openssh
+
+  tags = {
+    Name      = "vpn-lab-key"
+    ManagedBy = "OpenTofu"
+  }
+}
+
+# Save the private key locally so you can SSH into the instance
+resource "local_file" "private_key" {
+  content         = tls_private_key.vpn_key.private_key_pem
+  filename        = "${path.module}/vpn-lab-key.pem"
+  file_permission = "0400" # owner read-only (required by SSH)
 }
 
 # ─────────────────────────────────────────────────────────────
@@ -149,7 +185,7 @@ resource "aws_eip_association" "vpn_server_assoc" {
 # INSTANCE 1 — VPN SERVER + PUBLIC WEB SERVER
 #
 # Directly reachable from the internet:
-#   ssh -i my-key-pair.pem ubuntu@<SERVER_PUBLIC_IP>
+#   ssh -i ./vpn-lab-key.pem ubuntu@<SERVER_PUBLIC_IP>
 #   curl http://<SERVER_PUBLIC_IP>
 #
 # Also acts as jump host and VPN gateway to Instance 2.
@@ -159,7 +195,7 @@ resource "aws_eip_association" "vpn_server_assoc" {
 resource "aws_instance" "vpn_server" {
   ami                    = local.selected_ami
   instance_type          = var.instance_type
-  key_name               = var.key_name
+  key_name               = aws_key_pair.vpn_keypair.key_name
   vpc_security_group_ids = [aws_security_group.vpn_server_sg.id]
 
   user_data = <<-EOF
@@ -189,7 +225,7 @@ HTML
 mkdir -p /home/ubuntu/.ssh
 chmod 700 /home/ubuntu/.ssh
 cat > /home/ubuntu/.ssh/vpn_key.pem <<'KEYEOF'
-${file(var.private_key_path)}
+${tls_private_key.vpn_key.private_key_pem}
 KEYEOF
 chmod 600 /home/ubuntu/.ssh/vpn_key.pem
 chown -R ubuntu:ubuntu /home/ubuntu/.ssh
@@ -284,7 +320,7 @@ resource "aws_instance" "vpn_client" {
 
   ami                    = local.selected_ami
   instance_type          = var.instance_type
-  key_name               = var.key_name
+  key_name               = aws_key_pair.vpn_keypair.key_name
   vpc_security_group_ids = [aws_security_group.vpn_client_sg.id]
 
   # Temporary public IP for bootstrap outbound traffic only.
@@ -315,7 +351,7 @@ HTML
 mkdir -p /root/.ssh
 chmod 700 /root/.ssh
 cat > /root/.ssh/vpn_key.pem <<'KEYEOF'
-${file(var.private_key_path)}
+${tls_private_key.vpn_key.private_key_pem}
 KEYEOF
 chmod 600 /root/.ssh/vpn_key.pem
 
