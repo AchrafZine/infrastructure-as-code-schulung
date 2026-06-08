@@ -446,7 +446,7 @@ the key pair. The `vpn-lab-key.pem` file on your local machine is also deleted.
 ## File structure
 
 ```
-opentofu-openstack/vpn-lab/
+exercises/exercise4-vpn-openstack/
 ├── main.tf                    # Provider, key pair, image, security groups, ports, instances
 ├── variables.tf               # All input variables with descriptions and defaults
 ├── outputs.tf                 # Test commands, SSH shortcuts, log commands

@@ -73,7 +73,7 @@ aws sts get-caller-identity
 ## Deploy from Scratch
 
 ```bash
-cd opentofu/basic-ec2
+cd exercises/exercise3-vpn
 
 tofu init          # Download AWS + TLS + local providers (first time only)
 tofu apply -auto-approve

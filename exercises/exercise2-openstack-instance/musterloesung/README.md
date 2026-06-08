@@ -58,7 +58,7 @@ flavor_name          = "m1.small"
 Inside the project directory, run:
 
 ```bash
-cd opentofu-openstack/basic-ec2
+cd exercises/exercise2-openstack-instance
 tofu init
 ```
 
@@ -195,7 +195,7 @@ Python 3 is pre-installed on the Ubuntu 22.04 cloud image, so **no `apt-get` or 
 ## File Overview
 
 ```
-basic-ec2/
+exercises/exercise2-openstack-instance/
 ├── main.tf          # All resources (instance, network, security, key)
 ├── variables.tf     # Input variables with defaults
 ├── outputs.tf       # Floating IP, SSH command, curl test, log command

@@ -17,11 +17,11 @@ Die App ist eine Task-Management-Anwendung, bestehend aus drei Docker-Containern
 
 ```
 Lokale Maschine (du)
-┌──────────────────────────────────────┐
-│  opentofu/fullstack-app/             │
-│  ├── main.tf  (diese Konfiguration)  │
+┌───────────────────────────────────────────────────────┐
+│  courses/fullstack-app-aws-deployen/                  │
+│  ├── main.tf  (diese Konfiguration)                   │
 │  └── fullstack-app-key.pem  ◄── automatisch generierter Private Key
-└──────────────────────────────────────┘
+└───────────────────────────────────────────────────────┘
           │
           │  tofu apply
           │  1. Erstellt Security Group, EC2, EIP
@@ -78,7 +78,7 @@ Internet  ──►  :8080
    export AWS_SECRET_ACCESS_KEY="..."
    export AWS_DEFAULT_REGION="us-east-1"
    ```
-3. **Die App-Quellen** lokal verfügbar unter `/home/junior/simple-fullstack-app`
+3. **Die App-Quellen** lokal verfügbar unter `../../simple-fullstack-app`
    (standardmäßig bereits vorhanden, wenn das Projekt geklont wurde — das ist der Standardpfad).
 
 Das war's — **keine manuelle SSH-Schlüsselerstellung nötig**.
@@ -90,7 +90,6 @@ Das war's — **keine manuelle SSH-Schlüsselerstellung nötig**.
 ### 1 — Variablen konfigurieren
 
 ```bash
-cd opentofu/fullstack-app
 cp terraform.tfvars.example terraform.tfvars
 ```
 
@@ -147,7 +146,7 @@ OpenTofu gibt am Ende von apply die Outputs aus:
 ```
 app_url          = "http://3.94.x.x:8080"
 ssh_command      = "ssh -i ./fullstack-app-key.pem ubuntu@3.94.x.x"
-private_key_path = "/home/junior/opentofu/fullstack-app/fullstack-app-key.pem"
+private_key_path = "./fullstack-app-key.pem"
 ```
 
 `app_url` im Browser öffnen — der Angular Task Manager sollte laufen.
@@ -164,7 +163,7 @@ tofu output
 ### Option A — Deployment von der lokalen Maschine (Standard)
 
 Standardmäßig kopiert OpenTofu `../../simple-fullstack-app` (d. h.
-`/home/junior/simple-fullstack-app`) per SSH File Provisioner auf die Instanz
+das `simple-fullstack-app`-Verzeichnis im Projekt-Root) per SSH File Provisioner auf die Instanz
 und führt anschließend `docker compose up -d --build` aus.
 
 Um einen anderen lokalen Pfad zu verwenden, `app_source_path` in `terraform.tfvars` setzen:
@@ -186,9 +185,9 @@ Die Instanz klont das Repository via `git clone` und führt `docker compose up -
 
 ## SSH-Zugang
 
-Der Private Key wird automatisch gespeichert unter:
+Der Private Key wird automatisch im aktuellen Verzeichnis gespeichert unter:
 ```
-opentofu/fullstack-app/<instance_name>-key.pem
+./<instance_name>-key.pem
 ```
 
 Verbindung herstellen mit:
@@ -377,7 +376,7 @@ und entfernt das Key Pair aus AWS. Die lokale Datei `<instance_name>-key.pem` wi
 ## Dateistruktur
 
 ```
-opentofu/fullstack-app/
+courses/fullstack-app-aws-deployen/
 ├── main.tf                    # Provider, Key Pair, AMI-Lookup, SG, EC2, EIP, Provisioners
 ├── variables.tf               # Alle Input-Variablen mit Beschreibungen und Standardwerten
 ├── outputs.tf                 # Wichtigste Outputs: IP, App URL, SSH Command, Key-Pfad

@@ -13,6 +13,21 @@ Dieses Projekt dient als praktische Grundlage für eine Schulung des Fraunhofer 
 
 # Installation & Setup Guidelines
 
+## Schnellstart
+
+Die vollständigen Installationsanleitungen für alle benötigten Tools finden Sie in der zentralen Setup-Dokumentation:
+
+➡️ **[Setup-Dokumentation: OpenTofu, OpenStack (DevStack) & AWS CLI](exercises/exercise0-setup/musterloesung/README.md)**
+
+Diese enthält:
+- **OpenTofu** — Installation auf Debian/Ubuntu
+- **OpenStack via DevStack** — Komplette Einrichtung inkl. DNS/Netzwerk-Troubleshooting
+- **AWS CLI** — Installation per Snap und Credentials-Konfiguration
+
+---
+
+## Repository klonen & SSH einrichten
+
 Diese Anleitung hilft dir, das Repository zu klonen und per SSH ohne Passworteingabe zu pushen/pullen.
 
 Repository:  
@@ -20,16 +35,16 @@ Repository:
 
 ---
 
-## 1. Voraussetzungen
+### 1. Voraussetzungen
 - Git installiert  
 - GitLab-Account mit Zugriff auf das Repo  
 - SSH-Key vorhanden **oder** du erzeugst einen neuen  
 
 ---
 
-## 2. SSH-Key einrichten (für passwortloses Push/Pull)
+### 2. SSH-Key einrichten (für passwortloses Push/Pull)
 
-### 2.1 **Falls du bereits einen SSH-Key hast**
+#### 2.1 **Falls du bereits einen SSH-Key hast**
 - Prüfen, ob ein SSH-Key existiert:
     ```bash
     ls ~/.ssh/id_*.pub
@@ -47,7 +62,7 @@ Repository:
 
 ***
 
-### 2.2 **Falls du noch keinen SSH-Key hast**
+#### 2.2 **Falls du noch keinen SSH-Key hast**
 
 - Neuen Key erzeugen:
     ```bash
@@ -67,7 +82,7 @@ Repository:
     ```
 - Gehe zu GitLab → **User Settings** → **SSH Keys** (https://gitlab.rlp.net/-/user_settings/ssh_keys)
 
-## 3. Testen, ob SSH korrekt funktioniert
+### 3. Testen, ob SSH korrekt funktioniert
 
 ```bash
 ssh -T git@gitlab.rlp.net
@@ -75,13 +90,13 @@ ssh -T git@gitlab.rlp.net
 
 Wenn alles funktioniert, erscheint eine Willkommensmeldung von GitLab.
 
-## 4. Repository klonen
+### 4. Repository klonen
 
 ```bash
 git clone git@gitlab.rlp.net:inf3915/infrastructure-as-code-schulung.git
 ```
 
-## 5. Git konfigurieren
+### 5. Git konfigurieren
 
 Setze deinen Namen und deine E-Mail:
 

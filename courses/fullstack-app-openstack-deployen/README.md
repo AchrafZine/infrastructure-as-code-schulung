@@ -18,11 +18,11 @@ The app is a task-management application made of three Docker containers:
 
 ```
 Local machine (you)
-┌──────────────────────────────────────────┐
-│  opentofu-openstack/fullstack-app/       │
-│  ├── main.tf  (this configuration)       │
+┌───────────────────────────────────────────────────┐
+│  courses/fullstack-app-openstack-deployen/        │
+│  ├── main.tf  (this configuration)                │
 │  └── fullstack-app-key.pem  ◄── auto-generated private key
-└──────────────────────────────────────────┘
+└───────────────────────────────────────────────────┘
           │
           │  tofu apply
           │  1. Creates security group + rules, port, floating IP, instance
@@ -60,6 +60,11 @@ Browser  ──►  http://172.17.7.10:8080
 ## Part 1 — Prerequisites: everything to do before `tofu init`
 
 This section is for anyone setting up the environment from scratch on a fresh machine.
+
+> **📖 Central setup guide:** For the full step-by-step installation of **OpenTofu**, **OpenStack via DevStack**, and **AWS CLI**, follow the central setup documentation:
+> ➡️ **[Setup-Dokumentation: OpenTofu, OpenStack (DevStack) & AWS CLI](../../exercises/exercise0-setup/musterloesung/README.md)**
+>
+> The steps below cover only DevStack *uninstallation* (clean-up after a previous install) and course-specific actions after DevStack is running (uploading the Ubuntu image, collecting UUIDs, etc.).
 
 > **⚠ Ubuntu version requirement:** DevStack only supports **Ubuntu 22.04 (Jammy)** or **Ubuntu 24.04 (Noble)**. Ubuntu 26.04 is NOT supported.
 > Check your version with `lsb_release -c -s`. If you see `resolute`, you must either:
@@ -126,97 +131,31 @@ which nova neutron keystone glance cinder 2>/dev/null  # should return nothing
 
 ### Step 2 — Install DevStack
 
-#### 2a. Create the stack user
+Follow the complete DevStack installation guide in the central setup documentation:
+➡️ **[Setup-Dokumentation → OpenStack Installation via DevStack](../../exercises/exercise0-setup/musterloesung/README.md#openstack-installation-via-devstack)**
 
+The guide covers:
+- Creating the `stack` user
+- Cloning DevStack
+- Configuring `local.conf` with the correct `HOST_IP`
+- **Fix for Python 3.12 / Ubuntu 24.04:** `pip install neutron` (see setup guide Step 4.5)
+- DNS and internet connectivity checks
+- Running `./stack.sh`
+
+> **⚠ Known issue on Ubuntu 24.04:** `ModuleNotFoundError: No module named 'neutron'` — fix by running `pip install neutron --break-system-packages` before `./stack.sh`. (The `--break-system-packages` flag is needed on Ubuntu 24.04 because of PEP 668 `externally-managed-environment`.) See **[Schritt 4.5 in der Setup-Dokumentation](../../exercises/exercise0-setup/musterloesung/README.md#schritt-45-fix-für-python-312--ubuntu-2404-ovn-plugin-import)**.
+
+**Summary of what you'll run:**
 ```bash
 sudo useradd -s /bin/bash -d /opt/stack -m stack
 sudo chmod +x /opt/stack
 echo "stack ALL=(ALL) NOPASSWD: ALL" | sudo tee /etc/sudoers.d/stack
-```
-
-#### 2b. Switch to the stack user and clone DevStack
-
-```bash
 sudo -u stack -i
 git clone https://opendev.org/openstack/devstack
 cd devstack
-```
-
-#### 2c. Create `local.conf`
-
-First, find your machine's primary IP and network interface. Run:
-
-```bash
-ip route | grep default
-```
-
-Example output — what each field means:
-```
-default via 10.0.2.2 dev enp0s3 proto dhcp src 10.0.2.15 metric 100
-                 │           │              │
-                 │           └── INTERFACE   └── YOUR_IP (use this for HOST_IP)
-                 └── gateway (ignore)
-```
-
-Now extract those two values automatically and write `local.conf`:
-
-```bash
-HOST_IP=$(ip route get 1.1.1.1 | grep -oP 'src \K[\d.]+')
-IFACE=$(ip route | grep default | awk '{print $5}')
-
-echo "HOST_IP=$HOST_IP"        # e.g. 10.0.2.15 or 172.17.7.10
-echo "INTERFACE=$IFACE"        # e.g. enp0s3 or eth0
-
-cat > local.conf << EOF
-[[local|localrc]]
-HOST_IP=${HOST_IP}
-ADMIN_PASSWORD=secret
-DATABASE_PASSWORD=secret
-RABBIT_PASSWORD=secret
-SERVICE_PASSWORD=secret
-PUBLIC_INTERFACE=${IFACE}
-disable_service tempest
-EOF
-
-# Verify it looks correct:
-cat local.conf
-```
-
-> **VirtualBox / NAT:** Your IP will likely be `10.0.2.15` and interface `enp0s3`. This is normal.  
-> **Dedicated server / university lab machine:** Your IP might be `172.17.x.x` or similar.
-
-#### 2d. **PRE-FLIGHT CHECK — Verify internet / DNS**
-DevStack downloads many packages and git repositories. Without working DNS, `./stack.sh` will fail.
-
-```bash
-# Test DNS resolution — must succeed
-ping -c 1 github.com
-# Or:
-nslookup github.com
-
-# Test git cloning — must succeed
-git ls-remote https://opendev.org/openstack/devstack HEAD
-```
-
-> **If DNS fails ("Temporary failure in name resolution"):**
->
-> **VirtualBox / NAT network:** The VM's `/etc/resolv.conf` may point to a non-working DNS.
-> 1. Check your current DNS: `cat /etc/resolv.conf`
-> 2. Temporarily set a working DNS: `sudo bash -c 'echo "nameserver 8.8.8.8" > /etc/resolv.conf'`
-> 3. Re-test: `ping -c 1 github.com`
-> 4. If it works, make the DNS permanent by editing `/etc/systemd/resolved.conf` or your netplan config.
->
-> **University / restricted network:** Some networks block GitHub or limit DNS. Try:
-> 1. `ping 8.8.8.8` — if this works but `ping github.com` fails, it's purely DNS.
-> 2. If `ping 8.8.8.8` also fails, there's no internet route — check your network configuration.
-> 3. If behind a proxy, export `http_proxy`/`https_proxy` before running `./stack.sh`.
-
-#### 2e. Run the installer
-
-```bash
+# Create local.conf (see setup guide for details)
+# Ubuntu 24.04: pip install neutron --break-system-packages
 ./stack.sh
 ```
-
 This takes 30–60 minutes. A successful run ends with output similar to:
 
 ```
@@ -276,9 +215,9 @@ Note down the UUIDs — you will need them in the next step.
 
 ---
 
-### Step 5 — Grant your user access to OpenStack
+### Step 5 — Grant your user access to OpenStack (for `openstack` CLI only)
 
-Switch back to your regular user (e.g. `junior`) and set up OpenStack CLI access:
+Switch back to your regular user (e.g. `junior`) and set up OpenStack **CLI** access:
 
 ```bash
 exit   # leave the stack user session
@@ -287,7 +226,7 @@ exit   # leave the stack user session
 echo "source /opt/stack/devstack/openrc demo demo" >> ~/.bashrc
 source ~/.bashrc
 
-# Verify your user can authenticate
+# Verify your user can authenticate via the CLI
 openstack token issue
 ```
 
@@ -295,10 +234,18 @@ A successful response shows a token ID, project ID, and expiry time. If you see
 `Missing value auth-url required`, the `source` command did not run — check your
 `~/.bashrc` and re-run `source ~/.bashrc`.
 
+> **ℹ This `source openrc` is ONLY for the `openstack` CLI** (e.g. `openstack network list`, `openstack image list`, etc.).  
+> **You do NOT need it for `tofu` commands.** OpenTofu reads all credentials directly from `terraform.tfvars`.  
+> See also **[Part 3 — No need to source openrc for OpenTofu](#part-3--no-need-to-source-openrc-for-opentofu)**.
+
 ---
 
 ### Step 6 — Install OpenTofu
 
+Follow the OpenTofu installation guide in the central setup documentation:
+➡️ **[Setup-Dokumentation → OpenTofu Installation](../../exercises/exercise0-setup/musterloesung/README.md#opentofu-installation-unter-ubuntudebian-basierten-linux-systemen)**
+
+Quick install (see setup guide for full details and manual steps):
 ```bash
 curl -fsSL https://get.opentofu.org/install-opentofu.sh | bash -s -- --install-method deb
 tofu version
@@ -535,7 +482,7 @@ and key pair. The `<instance_name>-key.pem` file on your local machine is also d
 ## File structure
 
 ```
-opentofu-openstack/fullstack-app/
+courses/fullstack-app-openstack-deployen/
 ├── main.tf                    # Providers, SG, key pair, port, FIP, instance, provisioners
 ├── variables.tf               # All input variables with descriptions and defaults
 ├── outputs.tf                 # Key outputs: floating IP, app URL, SSH command, key path
