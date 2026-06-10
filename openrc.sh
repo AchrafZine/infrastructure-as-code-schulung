@@ -1,0 +1,9 @@
+export OS_AUTH_URL=http://172.17.7.10/identity
+export OS_PROJECT_ID=23b9121bfccb4502aea15719d94a4c93
+export OS_PROJECT_NAME="demo"
+export OS_USER_DOMAIN_NAME="Default"
+export OS_PROJECT_DOMAIN_ID="default"
+export OS_USERNAME="admin"
+export OS_REGION_NAME="RegionOne"
+export OS_INTERFACE=public
+export OS_IDENTITY_API_VERSION=3
