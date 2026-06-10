@@ -9,13 +9,18 @@ output "public_ip" {
 }
 
 output "public_dns" {
-  description = "Public DNS hostname of the instance"
+  description = "Public DNS hostname"
   value       = aws_eip.k3s_eip.public_dns
+}
+
+output "private_key_path" {
+  description = "Path to the auto-generated private key"
+  value       = local_file.private_key.filename
 }
 
 output "ssh_command" {
   description = "SSH command to connect to the K3s node"
-  value       = "ssh -i ~/.ssh/labsuser.pem ubuntu@${aws_eip.k3s_eip.public_ip}"
+  value       = "ssh -i ${local_file.private_key.filename} ubuntu@${aws_eip.k3s_eip.public_ip}"
 }
 
 output "check_nodes" {
@@ -25,10 +30,10 @@ output "check_nodes" {
 
 output "check_install_logs" {
   description = "SSH command to read the K3s installation log"
-  value       = "ssh -i ~/.ssh/labsuser.pem ubuntu@${aws_eip.k3s_eip.public_ip} 'sudo cat /var/log/user-data.log'"
+  value       = "ssh -i ${local_file.private_key.filename} ubuntu@${aws_eip.k3s_eip.public_ip} 'sudo cat /var/log/user-data.log'"
 }
 
 output "kubeconfig_path" {
-  description = "Path where kubeconfig is saved locally"
+  description = "Path where kubeconfig is saved"
   value       = "~/.kube/config"
 }

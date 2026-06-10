@@ -21,21 +21,3 @@ variable "environment" {
   type        = string
   default     = "dev"
 }
-
-variable "key_name" {
-  description = "Name of an existing EC2 Key Pair. If null, one will be created automatically."
-  type        = string
-  default     = null
-}
-
-variable "security_group_id" {
-  description = "ID of an existing Security Group. If null, one will be created automatically."
-  type        = string
-  default     = null
-}
-
-variable "ami_id" {
-  description = "AMI ID to use. If empty, the latest Ubuntu 22.04 LTS is fetched automatically."
-  type        = string
-  default     = ""
-}
