@@ -4,7 +4,7 @@ output "instance_id" {
 }
 
 output "floating_ip" {
-  description = "Floating IP (reachable from the DevStack host only, not from your browser)"
+  description = "Floating IP address of the instance (reachable directly from this DevStack host)"
   value       = openstack_networking_floatingip_v2.fullstack_fip.address
 }
 
@@ -24,22 +24,16 @@ output "ssh_command" {
 }
 
 output "app_url" {
-  description = <<-EOT
-    URL to open in your browser.
-    172.24.4.x is the OpenStack floating IP — only reachable from the DevStack
-    host itself.  The DNAT rule set by local-exec forwards 172.17.7.10:8080 →
-    floating_ip:8080, so use the DevStack host IP from any machine on the
-    university network.
-  EOT
-  value = "http://${var.devstack_host_ip}:8080"
+  description = "URL to access the Angular frontend (via the floating IP, directly from this host)"
+  value       = "http://${openstack_networking_floatingip_v2.fullstack_fip.address}:8080"
 }
 
-output "app_url_floating" {
-  description = "Direct URL via floating IP (works only from the DevStack host — e.g. curl)"
-  value       = "http://${openstack_networking_floatingip_v2.fullstack_fip.address}:8080"
+output "check_setup_logs" {
+  description = "SSH command to read the first-boot Docker installation log"
+  value       = "ssh -i ${local_sensitive_file.private_key.filename} ubuntu@${openstack_networking_floatingip_v2.fullstack_fip.address} 'sudo cat /var/log/userdata.log'"
 }
 
 output "check_containers" {
   description = "SSH command to check the status of the running Docker containers"
-  value       = "ssh -i ${local_sensitive_file.private_key.filename} ubuntu@${openstack_networking_floatingip_v2.fullstack_fip.address} 'sudo docker ps'"
+  value       = "ssh -i ${local_sensitive_file.private_key.filename} ubuntu@${openstack_networking_floatingip_v2.fullstack_fip.address} 'cd ~/app && sudo docker compose ps'"
 }

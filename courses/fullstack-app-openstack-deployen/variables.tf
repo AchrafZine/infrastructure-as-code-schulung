@@ -48,8 +48,8 @@ variable "os_region_name" {
 variable "private_network_id" {
   description = "UUID of the private network to attach the instance to"
   type        = string
-  # DevStack default private network UUID — update for your environment
-  default     = "14af0ead-ae4d-4265-a82c-d4240dda3959"
+  # DevStack 'private' network UUID (alpha install)
+  default     = "71b5b618-5cef-43de-8eba-641673cb6107"
 }
 
 variable "floating_ip_pool" {
@@ -67,8 +67,8 @@ variable "image_id" {
     This value is environment-specific — update it for your OpenStack.
   EOT
   type        = string
-  # DevStack Ubuntu 22.04 image — update for your environment
-  default     = "c493d030-56c8-4626-9067-895338dab982"
+  # Ubuntu-22.04 image UUID (alpha install)
+  default     = "a04592b9-31f2-44e8-b37b-65a0996e66ed"
 }
 
 variable "flavor_name" {

@@ -1,13 +1,25 @@
-# OpenStack authentication - no need to source openrc file
-auth_url             = "http://172.17.7.10/identity"
-os_username          = "demo"
-os_password          = "secret"
-os_project_name      = "demo"
+# ============================================================
+# Active variable values for the basic-web OpenStack deployment.
+# Copy this file to terraform.tfvars:
+#   cp terraform.tfvars.example terraform.tfvars
+# ⚠ Never commit terraform.tfvars to Git — it contains credentials.
+# ============================================================
 
-# Network settings
-private_network_id   = "14af0ead-ae4d-4265-a82c-d4240dda3959"
-floating_ip_pool     = "public"
+# ─── OpenStack authentication ───────────────────────────────
+# These match the DevStack openrc defaults (demo/secret/demo).
+# No need to run 'source /opt/stack/devstack/openrc' —
+# OpenTofu reads credentials directly from this file.
+auth_url        = "http://172.17.7.10/identity"
+os_username     = "demo"
+os_password     = "secret"
+os_project_name = "demo"
 
-# Compute settings
-image_id             = "c493d030-56c8-4626-9067-895338dab982"
-flavor_name          = "m1.ubuntu-vpn"
+# ─── OpenStack network ──────────────────────────────────────
+# Find with: openstack network list --internal
+private_network_id = "71b5b618-5cef-43de-8eba-641673cb6107"   # 'private' network
+floating_ip_pool   = "public"                                  # 'public' network
+
+# ─── OpenStack compute ──────────────────────────────────────
+# Find with: openstack image list
+image_id    = "a04592b9-31f2-44e8-b37b-65a0996e66ed"   # Ubuntu-22.04
+flavor_name = "m1.small"                                # 2 GB RAM / 20 GB disk

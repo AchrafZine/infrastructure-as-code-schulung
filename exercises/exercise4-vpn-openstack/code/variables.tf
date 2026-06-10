@@ -24,13 +24,13 @@ variable "os_project_name" {
 }
 
 variable "os_user_domain_id" {
-  description = "Keystone v3 domain ID for the user. DevStack default is 'default'."
+  description = "Keystone domain ID for the user. DevStack default is 'default'."
   type        = string
   default     = "default"
 }
 
 variable "os_project_domain_id" {
-  description = "Keystone v3 domain ID for the project. DevStack default is 'default'."
+  description = "Keystone domain ID for the project. DevStack default is 'default'."
   type        = string
   default     = "default"
 }
@@ -44,7 +44,8 @@ variable "os_region_name" {
 variable "private_network_id" {
   description = "ID of the private network to attach both instances to (the 'private' network in DevStack)"
   type        = string
-  default     = "14af0ead-ae4d-4265-a82c-d4240dda3959"
+  # DevStack 'private' network UUID (alpha install)
+  default     = "71b5b618-5cef-43de-8eba-641673cb6107"
 }
 
 variable "floating_ip_pool" {
@@ -56,7 +57,8 @@ variable "floating_ip_pool" {
 variable "image_id" {
   description = "Glance image ID for Ubuntu 22.04. Leave empty to auto-download (~600MB). Set to an existing image ID to skip download."
   type        = string
-  default     = ""
+  # Ubuntu-22.04 image UUID (alpha install) — pre-fill so user does not have to set it
+  default     = "a04592b9-31f2-44e8-b37b-65a0996e66ed"
 }
 
 variable "flavor_name" {

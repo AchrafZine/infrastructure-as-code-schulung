@@ -6,7 +6,7 @@
 
 # ─── OpenStack authentication ───────────────────────────────
 # These match the DevStack openrc defaults (demo/secret/demo).
-# No need to run 'source /opt/stack/data/devstack/openrc' —
+# No need to run 'source /opt/stack/devstack/openrc' —
 # OpenTofu reads credentials directly from this file.
 auth_url             = "http://172.17.7.10/identity"
 os_username          = "demo"
@@ -18,13 +18,13 @@ os_region_name       = "RegionOne"
 
 # ─── OpenStack network ──────────────────────────────────────
 # Find with: openstack network list
-private_network_id = "e6d94312-db7a-4d3a-aae5-3a1d22a5ca2e"
-floating_ip_pool   = "public"
+private_network_id = "71b5b618-5cef-43de-8eba-641673cb6107"   # 'private' network
+floating_ip_pool   = "public"                                  # 'public' network
 
 # ─── OpenStack compute ──────────────────────────────────────
 # Find with: openstack image list
-image_id    = "9cf7c406-d5f4-4bd9-b741-796eed884f09"
-flavor_name = "m1.small"
+image_id    = "a04592b9-31f2-44e8-b37b-65a0996e66ed"   # Ubuntu-22.04
+flavor_name = "m1.small"                                # 2 GB RAM / 20 GB disk
 
 # ─── Instance metadata ──────────────────────────────────────
 instance_name = "fullstack-app"

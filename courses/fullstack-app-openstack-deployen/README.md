@@ -138,33 +138,8 @@ The guide covers:
 - Creating the `stack` user
 - Cloning DevStack
 - Configuring `local.conf` with the correct `HOST_IP`
-- **Fix for Python 3.12 / Ubuntu 24.04:** `pip install neutron` (see setup guide Step 4.5)
 - DNS and internet connectivity checks
 - Running `./stack.sh`
-
-> **⚠ Known issue on Ubuntu 24.04:** `ModuleNotFoundError: No module named 'neutron'` — fix by running `pip install neutron --break-system-packages` before `./stack.sh`. (The `--break-system-packages` flag is needed on Ubuntu 24.04 because of PEP 668 `externally-managed-environment`.) See **[Schritt 4.5 in der Setup-Dokumentation](../../exercises/exercise0-setup/musterloesung/README.md#schritt-45-fix-für-python-312--ubuntu-2404-ovn-plugin-import)**.
-
-**Summary of what you'll run:**
-```bash
-sudo useradd -s /bin/bash -d /opt/stack -m stack
-sudo chmod +x /opt/stack
-echo "stack ALL=(ALL) NOPASSWD: ALL" | sudo tee /etc/sudoers.d/stack
-sudo -u stack -i
-git clone https://opendev.org/openstack/devstack
-cd devstack
-# Create local.conf (see setup guide for details)
-# Ubuntu 24.04: pip install neutron --break-system-packages
-./stack.sh
-```
-This takes 30–60 minutes. A successful run ends with output similar to:
-
-```
-Horizon is now available at http://172.17.7.10/dashboard
-Keystone is serving at http://172.17.7.10/identity/
-The default users are: admin and demo
-The password: secret
-stack.sh completed in XXXX seconds.
-```
 
 ---
 
@@ -253,16 +228,16 @@ tofu version
 
 ---
 
-### Step 7 — Update `terraform.tfvars`
+### Step 7 — Verify `terraform.tfvars` (pre-filled for the `alpha` DevStack install)
 
-Open `terraform.tfvars` and update these two values with the UUIDs from Step 4:
+The shipped `terraform.tfvars.example` is **pre-filled with working values** for the
+standard `alpha` DevStack environment. Copy it to `terraform.tfvars` and you are done:
 
-```hcl
-private_network_id = "<UUID of the 'private' network from openstack network list>"
-image_id           = "<UUID of Ubuntu-22.04 from openstack image list>"
+```bash
+cp terraform.tfvars.example terraform.tfvars
 ```
 
-All other values should already be correct for a standard DevStack installation:
+The pre-filled values are:
 
 ```hcl
 auth_url             = "http://172.17.7.10/identity"
@@ -272,11 +247,25 @@ os_project_name      = "demo"
 os_user_domain_id    = "default"
 os_project_domain_id = "default"
 os_region_name       = "RegionOne"
-floating_ip_pool     = "public"
-flavor_name          = "m1.small"
+private_network_id   = "71b5b618-5cef-43de-8eba-641673cb6107"   # 'private' network
+floating_ip_pool     = "public"                                  # 'public' network
+image_id             = "a04592b9-31f2-44e8-b37b-65a0996e66ed"   # Ubuntu-22.04 image
+flavor_name          = "m1.small"                                # 2 GB RAM / 20 GB disk
 instance_name        = "fullstack-app"
+environment          = "production"
+app_source_path      = ""
+git_repo_url         = ""
 compose_services     = ""
 ```
+
+> **Don't want a `terraform.tfvars` file?** The `variables.tf` defaults already
+> match the values above, so you can skip the `cp` step and run
+> `tofu init && tofu apply` directly.
+
+> **On a different DevStack install?** Regenerate the UUIDs with
+> `openstack network list --internal` and `openstack image list`, then update
+> `private_network_id` and `image_id` in `terraform.tfvars` (or in
+> `variables.tf` if you are relying on defaults).
 
 You are now ready to deploy.
 
@@ -467,15 +456,20 @@ and key pair. The `<instance_name>-key.pem` file on your local machine is also d
 | `os_user_domain_id`   | `default`                      | Keystone v3 user domain ID                            |
 | `os_project_domain_id`| `default`                      | Keystone v3 project domain ID                         |
 | `os_region_name`      | `RegionOne`                    | OpenStack region                                      |
-| `private_network_id`  | *(DevStack UUID)*              | UUID of the private network for the instance          |
+| `private_network_id`  | `71b5b618-…-641673cb6107` *(alpha)* | UUID of the private network for the instance    |
 | `floating_ip_pool`    | `public`                       | External network name for floating IP allocation      |
-| `image_id`            | *(DevStack Ubuntu 22.04 UUID)* | Glance image UUID to boot from                        |
+| `image_id`            | `a04592b9-…-65a0996e66ed` *(alpha)* | Glance image UUID to boot from                        |
 | `flavor_name`         | `m1.small`                     | Instance flavor (≥ 2 GB RAM recommended)              |
 | `instance_name`       | `fullstack-app`                | Name tag for all related resources                    |
 | `environment`         | `production`                   | Environment label in instance metadata                |
 | `app_source_path`     | `""`                           | Local app path (empty = sibling directory default)    |
 | `git_repo_url`        | `""`                           | Git URL (empty = copy from local machine)             |
 | `compose_services`    | `""`                           | Services to start (empty = all three)                 |
+
+> Variables marked *(alpha)* have the actual UUID for the standard `alpha`
+> DevStack install pre-filled. On a different install, regenerate the UUIDs
+> with `openstack network list --internal` and `openstack image list` and
+> update `variables.tf` or `terraform.tfvars`.
 
 ---
 
@@ -487,6 +481,6 @@ courses/fullstack-app-openstack-deployen/
 ├── variables.tf               # All input variables with descriptions and defaults
 ├── outputs.tf                 # Key outputs: floating IP, app URL, SSH command, key path
 ├── terraform.tfvars           # Active configuration (credentials + IDs) — not committed to Git
-├── terraform.tfvars.example   # Template — copy to terraform.tfvars and edit
+├── terraform.tfvars.example   # Pre-filled template for the alpha DevStack install
 └── README.md                  # This file
 ```
