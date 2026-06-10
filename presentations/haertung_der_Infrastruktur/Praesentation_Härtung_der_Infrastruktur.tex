@@ -1,0 +1,568 @@
+\documentclass[aspectratio=169]{beamer}
+\usetheme{Madrid}
+\usecolortheme{seahorse}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[ngerman]{babel}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{fontawesome5}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta}
+
+% Farben
+\definecolor{primaryblue}{RGB}{0, 84, 147}
+\definecolor{codegray}{RGB}{245, 245, 245}
+\definecolor{codegreen}{RGB}{0, 128, 0}
+\definecolor{codered}{RGB}{180, 0, 0}
+\definecolor{warnyellow}{RGB}{255, 193, 7}
+\definecolor{lightblue}{RGB}{227, 242, 253}
+
+\setbeamercolor{frametitle}{bg=primaryblue, fg=white}
+\setbeamercolor{title}{bg=primaryblue, fg=white}
+\setbeamercolor{block title}{bg=primaryblue, fg=white}
+\setbeamercolor{block body}{bg=lightblue}
+
+% Code-Stile — kleiner font damit nichts abgeschnitten wird
+\lstdefinestyle{bashstyle}{
+  backgroundcolor=\color{codegray},
+  basicstyle=\ttfamily\footnotesize,
+  keywordstyle=\color{primaryblue}\bfseries,
+  commentstyle=\color{codegreen}\itshape,
+  stringstyle=\color{codered},
+  breaklines=true,
+  breakatwhitespace=false,
+  frame=single,
+  rulecolor=\color{primaryblue},
+  showstringspaces=false,
+  xleftmargin=4pt,
+  xrightmargin=4pt,
+  aboveskip=4pt,
+  belowskip=4pt,
+  literate={ä}{{\"a}}1 {ö}{{\"o}}1 {ü}{{\"u}}1
+           {Ä}{{\"A}}1 {Ö}{{\"O}}1 {Ü}{{\"U}}1 {ß}{{\ss}}1
+}
+
+\lstdefinestyle{hclstyle}{
+  backgroundcolor=\color{codegray},
+  basicstyle=\ttfamily\footnotesize,
+  keywordstyle=\color{primaryblue}\bfseries,
+  commentstyle=\color{codegreen}\itshape,
+  stringstyle=\color{codered},
+  breaklines=true,
+  breakatwhitespace=false,
+  frame=single,
+  rulecolor=\color{primaryblue},
+  showstringspaces=false,
+  xleftmargin=4pt,
+  xrightmargin=4pt,
+  aboveskip=4pt,
+  belowskip=4pt,
+  literate={ä}{{\"a}}1 {ö}{{\"o}}1 {ü}{{\"u}}1
+           {Ä}{{\"A}}1 {Ö}{{\"O}}1 {Ü}{{\"U}}1 {ß}{{\ss}}1
+}
+
+% Metadaten
+\title[Infrastruktur Härtung \& App-Deployment]{Infrastruktur Härtung \& App-Deployment}
+\subtitle{Sicherheitskonzepte für Linux-Server}
+\author{PSE Schulungsprojekt}
+\institute{Hochschule Worms}
+\date{\today}
+
+% ============================================================
+\begin{document}
+
+% Titelfolie
+\begin{frame}
+  \titlepage
+\end{frame}
+
+% Agenda
+\begin{frame}{Agenda}
+  \tableofcontents
+\end{frame}
+
+% ============================================================
+\section{Einführung — Warum Härtung?}
+
+\begin{frame}{Was bedeutet „Infrastruktur härten"?}
+  \begin{block}{\faInfoCircle\quad Grundidee}
+    Ein frisch installierter Server ist \textbf{unsicher by default}: viele Dienste
+    laufen, viele Ports sind offen, Passwörter sind schwach.\\
+    \textbf{Härtung} bedeutet: alles Unnötige abschalten, alles Nötige absichern.
+  \end{block}
+  \vspace{0.4cm}
+  \begin{columns}
+    \begin{column}{0.48\textwidth}
+      \textbf{\textcolor{codered}{\faTimesCircle\ Ohne Härtung:}}
+      \begin{itemize}
+        \item Standard-Passwörter aktiv
+        \item Alle Ports offen
+        \item Root-Login über Internet erlaubt
+        \item Kein Schutz gegen Angriffe
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \textbf{\textcolor{codegreen}{\faCheckCircle\ Nach der Härtung:}}
+      \begin{itemize}
+        \item Nur SSH-Key-Login möglich
+        \item Nur benötigte Ports offen
+        \item Root-Login deaktiviert
+        \item Automatischer Angriffsschutz
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Die Sicherheitsschichten im Überblick}
+\begin{center}
+\begin{tikzpicture}[
+  box/.style={
+    rectangle, rounded corners=4pt, minimum width=8.5cm, minimum height=0.65cm,
+    align=center, font=\small\bfseries, text=white
+  },
+  arrow/.style={->, thick, gray!60, shorten >=2pt, shorten <=2pt}
+]
+
+% Boxes von oben nach unten
+\node[box, fill=codered]          (internet) at (0, 0)    {\faGlobe\ \ Internet / Angreifer};
+\node[box, fill=orange!80!black]  (cloud)    at (0,-1.1)  {\faFire\ \ Cloud-Firewall (AWS Security Group)};
+\node[box, fill=warnyellow!85!black](ufw)    at (0,-2.2)  {\faServer\ \ OS-Firewall (UFW) + Fail2Ban};
+\node[box, fill=primaryblue]      (ssh)      at (0,-3.3)  {\faKey\ \ SSH-Härtung (Key-only, kein Root-Login)};
+\node[box, fill=codegreen!80!black](proxy)   at (0,-4.4)  {\faRandom\ \ Reverse Proxy (Nginx) + HTTPS};
+\node[box, fill=primaryblue!60!black](app)   at (0,-5.5)  {\faCogs\ \ Deine Anwendung};
+
+% Pfeile
+\draw[arrow] (internet) -- (cloud);
+\draw[arrow] (cloud)    -- (ufw);
+\draw[arrow] (ufw)      -- (ssh);
+\draw[arrow] (ssh)      -- (proxy);
+\draw[arrow] (proxy)    -- (app);
+
+% Seitenlegende
+\node[font=\footnotesize\itshape, gray, anchor=west] at (4.55, 0)    {Eintritt};
+\node[font=\footnotesize\itshape, gray, anchor=west] at (4.55,-1.1)  {Schicht 1};
+\node[font=\footnotesize\itshape, gray, anchor=west] at (4.55,-2.2)  {Schicht 2};
+\node[font=\footnotesize\itshape, gray, anchor=west] at (4.55,-3.3)  {Schicht 3};
+\node[font=\footnotesize\itshape, gray, anchor=west] at (4.55,-4.4)  {Schicht 4};
+\node[font=\footnotesize\itshape, gray, anchor=west] at (4.55,-5.5)  {Ziel};
+
+\end{tikzpicture}
+\end{center}
+\end{frame}
+
+% ============================================================
+\section{SSH-Härtung}
+
+\begin{frame}{SSH — Was ist das überhaupt?}
+  \begin{block}{\faTerminal\quad SSH = Secure Shell}
+    SSH ist das Standardprotokoll, um sich \textbf{aus der Ferne} auf einen
+    Linux-Server einzuloggen — wie ein sicherer „Tunnel" zur Kommandozeile.
+    Standardmäßig läuft es auf \textbf{Port 22} — dieser Port wird rund um die
+    Uhr von automatisierten Angreifern gescannt.
+  \end{block}
+  \vspace{0.4cm}
+  \textbf{Was wir ändern und warum:}
+  \begin{enumerate}
+    \item \textbf{Root-Login deaktivieren} — Root ist der mächtigste User;
+          er sollte nie direkt erreichbar sein
+    \item \textbf{Passwort-Login deaktivieren} — Passwörter sind ratbar;
+          SSH-Keys sind mathematisch sicher
+    \item \textbf{Port 22 \textrightarrow\ 2222 ändern} — reduziert automatisierte
+          Scan-Angriffe drastisch
+    \item \textbf{Login-Versuche begrenzen} — verhindert Brute-Force
+  \end{enumerate}
+\end{frame}
+
+\begin{frame}[fragile]{SSH-Härtung — Die Konfigurationsdatei}
+  \textbf{Datei:} \texttt{/etc/ssh/sshd\_config} — hier steuert man das SSH-Verhalten.
+  \vspace{0.1cm}
+  \begin{lstlisting}[style=bashstyle]
+# Root-Login komplett verbieten
+PermitRootLogin no
+
+# Nur SSH-Keys erlauben (keine Passwoerter!)
+PasswordAuthentication no
+
+# Port von 22 auf 2222 verlegen
+Port 2222
+
+# Max. 3 Versuche, dann Verbindung trennen
+MaxAuthTries 3
+
+# Danach: SSH-Dienst neu starten
+systemctl restart sshd
+  \end{lstlisting}
+  \vspace{0.2cm}
+  \textcolor{codered}{\faExclamationTriangle\ \textbf{Wichtig:}}
+  SSH-Key \textbf{vorher} einrichten — sonst sperrt man sich selbst aus!
+\end{frame}
+
+\begin{frame}[fragile]{SSH-Härtung — Automatisiert mit OpenTofu}
+  \textbf{Dieselbe Konfiguration als Infrastructure-as-Code (IaC):}
+  \vspace{0.1cm}
+  \begin{lstlisting}[style=hclstyle]
+resource "aws_instance" "hardened_vm" {
+  ami           = "ami-0c55b159cbfafe1f0"
+  instance_type = "t2.micro"
+
+  user_data = <<-EOF
+    #!/bin/bash
+    sed -i 's/PermitRootLogin yes/PermitRootLogin no/'  /etc/ssh/sshd_config
+    sed -i 's/#PasswordAuthentication yes/PasswordAuthentication no/' /etc/ssh/sshd_config
+    sed -i 's/#Port 22/Port 2222/'  /etc/ssh/sshd_config
+    systemctl restart sshd
+  EOF
+}
+  \end{lstlisting}
+  \vspace{0.2cm}
+  \textcolor{primaryblue}{\faInfoCircle\ \textbf{Cloud-Init / user\_data:}}
+  Dieses Skript läuft \textbf{automatisch beim ersten VM-Start} —
+  der Server konfiguriert sich selbst, kein manueller Eingriff nötig.
+\end{frame}
+
+% ============================================================
+\section{Firewall-Konfiguration}
+
+\begin{frame}{Firewall — Das Torwächter-Prinzip}
+  \begin{block}{\faInfoCircle\quad Was ist eine Firewall?}
+    Eine Firewall überwacht den Netzwerkverkehr und entscheidet:
+    \textbf{darf diese Verbindung rein oder nicht?}
+    Sie arbeitet anhand von Regeln (Port, IP-Adresse, Protokoll).
+  \end{block}
+  \vspace{0.35cm}
+  Wir nutzen \textbf{zwei unabhängige Firewall-Ebenen}:
+  \vspace{0.2cm}
+  \begin{columns}
+    \begin{column}{0.48\textwidth}
+      \textbf{\textcolor{primaryblue}{\faCloud\ Ebene 1: Cloud-Firewall}}
+      \begin{itemize}
+        \item AWS/OpenStack: \textit{Security Groups}
+        \item Filtert Verkehr \textbf{vor} der VM
+        \item Per OpenTofu (IaC) konfiguriert
+        \item Erste Verteidigungslinie
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \textbf{\textcolor{codegreen}{\faServer\ Ebene 2: OS-Firewall (UFW)}}
+      \begin{itemize}
+        \item Läuft \textbf{auf} dem Betriebssystem
+        \item Unabhängig von der Cloud
+        \item Einfache Befehle auf der Shell
+        \item Zweite Verteidigungslinie
+      \end{itemize}
+    \end{column}
+  \end{columns}
+  \vspace{0.35cm}
+  \begin{alertblock}{\faLock\quad Grundprinzip: Deny All — Allow Specific}
+    Alles ist standardmäßig \textbf{verboten}.
+    Nur explizit freigegebener Verkehr darf passieren.
+  \end{alertblock}
+\end{frame}
+
+\begin{frame}[fragile]{Firewall — UFW auf dem Server einrichten}
+  \textbf{UFW (Uncomplicated Firewall)} ist das einfachste Firewall-Tool unter Ubuntu/Debian:
+  \vspace{0.1cm}
+  \begin{lstlisting}[style=bashstyle]
+# UFW installieren
+apt install ufw -y
+
+# Standard: eingehend alles sperren, ausgehend alles erlauben
+ufw default deny incoming
+ufw default allow outgoing
+
+# Nur die Ports freigeben, die wir wirklich brauchen
+ufw allow 2222/tcp   # SSH (unser neuer Port)
+ufw allow 80/tcp     # HTTP  (fuer Weiterleitungen)
+ufw allow 443/tcp    # HTTPS (verschluesselte Webseite)
+
+# Firewall aktivieren
+ufw enable
+
+# Kontrolle: was ist gerade offen?
+ufw status verbose
+  \end{lstlisting}
+\end{frame}
+
+\begin{frame}[fragile]{Firewall — Cloud Security Group mit OpenTofu}
+  \begin{lstlisting}[style=hclstyle]
+resource "aws_security_group" "hardened_sg" {
+  name = "hardened-security-group"
+
+  # SSH nur von deiner eigenen IP erlauben
+  ingress {
+    from_port   = 2222
+    to_port     = 2222
+    protocol    = "tcp"
+    cidr_blocks = ["YOUR_IP/32"]   # z. B. "203.0.113.5/32"
+  }
+
+  # HTTPS fuer alle erreichbar
+  ingress {
+    from_port   = 443
+    to_port     = 443
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
+  # Ausgehend: alles erlaubt (Updates, APIs, ...)
+  egress {
+    from_port   = 0
+    to_port     = 0
+    protocol    = "-1"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+}
+  \end{lstlisting}
+\end{frame}
+
+% ============================================================
+\section{Fail2Ban-Schutz}
+
+\begin{frame}{Fail2Ban — Der automatische Türsteher}
+  \begin{block}{\faInfoCircle\quad Was ist Fail2Ban?}
+    Fail2Ban liest automatisch die Server-Protokolle (Logs) und erkennt,
+    wenn jemand \textbf{mehrfach falsche Passwörter oder Keys} eingibt.
+    Solche IP-Adressen werden dann \textbf{automatisch gesperrt}.
+  \end{block}
+  \vspace{0.3cm}
+  \textbf{Ablauf eines Angriffs — mit Fail2Ban:}
+  \vspace{0.1cm}
+  \begin{enumerate}
+    \item Angreifer versucht Login — falsch. Dann noch mal. Und nochmal.
+    \item Fail2Ban liest \texttt{/var/log/auth.log} und erkennt das Muster.
+    \item Nach 5 Fehlversuchen: IP wird \textbf{für 10 Minuten gesperrt}.
+    \item Protokoll in \texttt{/var/log/fail2ban.log} — vollständige Nachvollziehbarkeit.
+  \end{enumerate}
+  \vspace{0.3cm}
+  \begin{block}{\faInfoCircle\quad Alltagsanalogie}
+    Wie ein Bankautomat: nach 3 falschen PINs wird die Karte gesperrt.
+  \end{block}
+\end{frame}
+
+\begin{frame}[fragile]{Fail2Ban — Installation und Konfiguration}
+  \begin{lstlisting}[style=bashstyle]
+# Fail2Ban installieren
+apt install fail2ban -y
+
+# Eigene Konfiguration anlegen (nie die Originaldatei aendern!)
+cp /etc/fail2ban/jail.conf /etc/fail2ban/jail.local
+  \end{lstlisting}
+  \vspace{0.15cm}
+  \textbf{In \texttt{jail.local} — SSH-Schutz einstellen:}
+  \begin{lstlisting}[style=bashstyle]
+[sshd]
+enabled  = true
+port     = 2222          # unser neuer SSH-Port
+maxretry = 5             # Versuche bevor Sperre
+bantime  = 600           # Sperre in Sekunden (10 Min.)
+findtime = 600           # Zeitfenster zum Zaehlen
+  \end{lstlisting}
+  \begin{lstlisting}[style=bashstyle]
+# Fail2Ban starten + Status pruefen
+systemctl enable --now fail2ban
+fail2ban-client status sshd
+  \end{lstlisting}
+\end{frame}
+
+% ============================================================
+\section{Reverse Proxy}
+
+\begin{frame}{Reverse Proxy — Das Empfangskonzept}
+  \begin{block}{\faInfoCircle\quad Was ist ein Reverse Proxy?}
+    Ein Reverse Proxy steht \textbf{zwischen Internet und deiner App}.
+    Er nimmt alle Anfragen entgegen und leitet sie intern weiter —
+    die App selbst ist von außen \textbf{nie direkt erreichbar}.
+  \end{block}
+  \vspace{0.2cm}
+  \textbf{Alltagsanalogie:} Wie eine Empfangsdame im Büro — Besucher
+  sprechen nie direkt mit dem Entwickler, sondern immer über den Empfang.
+  \vspace{0.2cm}
+  \begin{columns}
+    \begin{column}{0.5\textwidth}
+      \textbf{Ohne Reverse Proxy:}\\
+      \texttt{Internet \textrightarrow\ App:3000}\\
+      \small(App direkt sichtbar, unsicher)
+    \end{column}
+    \begin{column}{0.5\textwidth}
+      \textbf{Mit Reverse Proxy:}\\
+      \texttt{Internet \textrightarrow\ Nginx:443}\\
+      \texttt{\phantom{Internet }\ \textrightarrow\ App:3000}\\
+      \small(App intern, nicht erreichbar von außen)
+    \end{column}
+  \end{columns}
+  \vspace{0.25cm}
+  \begin{alertblock}{\faCheckCircle\quad Weitere Vorteile}
+    HTTPS-Terminierung zentral $\cdot$ Mehrere Apps hinter einer IP $\cdot$
+    Load-Balancing möglich
+  \end{alertblock}
+\end{frame}
+
+\begin{frame}[fragile]{Reverse Proxy — Nginx einrichten}
+  \textbf{Nginx als Reverse Proxy für eine App auf Port 3000:}
+  \vspace{0.1cm}
+  \begin{lstlisting}[style=bashstyle]
+# Datei: /etc/nginx/sites-available/meine-app
+
+server {
+    listen 80;
+    server_name meine-app.example.com;
+
+    location / {
+        # Anfragen intern an Port 3000 weiterleiten
+        proxy_pass       http://127.0.0.1:3000;
+
+        # Wichtige Infos ueber den Besucher mitgeben
+        proxy_set_header Host            $host;
+        proxy_set_header X-Real-IP       $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+}
+  \end{lstlisting}
+  \begin{lstlisting}[style=bashstyle]
+# Konfiguration aktivieren und testen
+ln -s /etc/nginx/sites-available/meine-app \
+      /etc/nginx/sites-enabled/
+nginx -t && systemctl reload nginx
+  \end{lstlisting}
+\end{frame}
+
+% ============================================================
+\section{HTTPS \& TLS-Zertifikate}
+
+\begin{frame}{HTTPS — Warum Verschlüsselung Pflicht ist}
+  \begin{block}{\faInfoCircle\quad HTTP vs. HTTPS}
+    \textbf{HTTP} = Daten werden im Klartext übertragen — jeder im Netzwerk
+    kann sie lesen.\\
+    \textbf{HTTPS} = Daten werden mit \textbf{TLS verschlüsselt} — nur Sender
+    und Empfänger können sie lesen.
+  \end{block}
+  \vspace{0.3cm}
+  \begin{columns}
+    \begin{column}{0.48\textwidth}
+      \textbf{\textcolor{codered}{\faTimesCircle\ HTTP:}}
+      \begin{itemize}
+        \item Passwörter im Klartext
+        \item Man-in-the-Middle-Angriff möglich
+        \item Browser zeigt Warnung
+        \item Kein Vertrauen beim Nutzer
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \textbf{\textcolor{codegreen}{\faCheckCircle\ HTTPS:}}
+      \begin{itemize}
+        \item Alles verschlüsselt
+        \item Server-Identität beglaubigt
+        \item Browser-Schloss \faLock\ sichtbar
+        \item Pflicht für jede Login-Seite
+      \end{itemize}
+    \end{column}
+  \end{columns}
+  \vspace{0.3cm}
+  \begin{block}{\faGlobe\quad Kostenlose Zertifikate mit Let's Encrypt}
+    \textbf{Let's Encrypt} stellt gratis TLS-Zertifikate aus — automatisch
+    erneuerbar, der De-facto-Standard für öffentliche Server.
+  \end{block}
+\end{frame}
+
+\begin{frame}[fragile]{HTTPS — Zertifikat automatisch einrichten}
+  \textbf{Certbot} holt das Zertifikat und konfiguriert Nginx automatisch:
+  \vspace{0.1cm}
+  \begin{lstlisting}[style=bashstyle]
+# Certbot + Nginx-Plugin installieren
+apt install certbot python3-certbot-nginx -y
+
+# Zertifikat beantragen (Domain muss auf diesen Server zeigen!)
+certbot --nginx \
+        -d meine-app.example.com \
+        --non-interactive \
+        --agree-tos \
+        --email admin@example.com
+
+# Automatische Erneuerung testen (laeuft als Cronjob)
+certbot renew --dry-run
+  \end{lstlisting}
+  \vspace{0.2cm}
+  \textcolor{codegreen}{\faCheckCircle\ \textbf{Was Certbot automatisch macht:}}
+  Ergänzt Nginx um \texttt{listen 443 ssl}, trägt Zertifikatspfade ein
+  und richtet HTTP\,$\rightarrow$\,HTTPS-Weiterleitung ein.
+\end{frame}
+
+\begin{frame}[fragile]{HTTPS — Die fertige Nginx-Konfiguration}
+  \textbf{Nach Certbot sieht \texttt{/etc/nginx/sites-available/meine-app} so aus:}
+  \vspace{0.1cm}
+  \begin{lstlisting}[style=bashstyle]
+# HTTP-Anfragen werden auf HTTPS umgeleitet
+server {
+    listen 80;
+    server_name meine-app.example.com;
+    return 301 https://$host$request_uri;
+}
+
+# HTTPS-Server mit TLS und Reverse Proxy
+server {
+    listen 443 ssl;
+    server_name meine-app.example.com;
+
+    ssl_certificate     /etc/letsencrypt/live/meine-app.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/meine-app.example.com/privkey.pem;
+    ssl_protocols       TLSv1.2 TLSv1.3;  # Nur sichere Versionen
+
+    location / {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_set_header X-Forwarded-Proto https;
+    }
+}
+  \end{lstlisting}
+\end{frame}
+
+% ============================================================
+\section{Zusammenfassung}
+
+\begin{frame}{Zusammenfassung — Alles auf einen Blick}
+  \vspace{0.1cm}
+  \begin{columns}
+    \begin{column}{0.58\textwidth}
+      \begin{itemize}
+        \item[\faKey] \textbf{SSH-Härtung}\\
+          \small Key-only, kein Root, Port verlegt, Login-Limit
+
+        \vspace{0.25cm}
+        \item[\faFire] \textbf{Firewall (Cloud + UFW)}\\
+          \small Deny-all-Prinzip auf zwei unabhängigen Ebenen
+
+        \vspace{0.25cm}
+        \item[\faBan] \textbf{Fail2Ban}\\
+          \small Automatische IP-Sperre bei Brute-Force-Angriffen
+
+        \vspace{0.25cm}
+        \item[\faServer] \textbf{Reverse Proxy (Nginx)}\\
+          \small App intern halten, zentraler Eintrittspunkt
+
+        \vspace{0.25cm}
+        \item[\faLock] \textbf{HTTPS / TLS (Certbot)}\\
+          \small Verschlüsselte Verbindung, kostenloses Zertifikat
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.38\textwidth}
+      \begin{block}{Fazit}
+        Keine dieser Maßnahmen allein reicht aus —
+        erst ihre \textbf{Kombination} macht einen Server wirklich sicher.\\[0.4cm]
+        \centering\Huge\textcolor{primaryblue}{\faLock}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Fragen?}
+  \begin{center}
+    \vspace{0.5cm}
+    \Huge{\textcolor{primaryblue}{\faQuestionCircle}}\\[0.5cm]
+    \Large{\textbf{Fragen \& Diskussion}}\\[0.8cm]
+    \normalsize Vielen Dank für die Aufmerksamkeit!\\[0.3cm]
+    \small\textcolor{gray}{Hochschule Worms — PSE Schulungsprojekt}
+  \end{center}
+\end{frame}
+
+\end{document}
