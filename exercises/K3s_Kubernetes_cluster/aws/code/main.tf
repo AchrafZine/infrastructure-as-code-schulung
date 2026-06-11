@@ -199,19 +199,12 @@ resource "null_resource" "get_kubeconfig" {
     ]
   }
 
-  provisioner "local-exec" {
-    command = <<-CMD
-      mkdir -p ~/.kube
-      ssh -o StrictHostKeyChecking=no \
-          -i ${local_file.private_key.filename} \
-          ubuntu@${aws_eip.k3s_eip.public_ip} \
-          "sudo cat /etc/rancher/k3s/k3s.yaml" \
-      | sed 's/127.0.0.1/${aws_eip.k3s_eip.public_ip}/g' \
-      > ~/.kube/config
-      chmod 600 ~/.kube/config
-      echo "Kubeconfig saved to ~/.kube/config"
-    CMD
-  }
+ provisioner "local-exec" {
+  command = "mkdir -p ~/.kube && ssh -o StrictHostKeyChecking=no -i ${local_file.private_key.filename} ubuntu@${aws_eip.k3s_eip.public_ip} 'sudo cat /etc/rancher/k3s/k3s.yaml' | sed 's/127.0.0.1/${aws_eip.k3s_eip.public_ip}/g' > ~/.kube/config && chmod 600 ~/.kube/config && echo 'Kubeconfig saved to ~/.kube/config'"
+
+}
+
+
 
   triggers = {
     instance_id = aws_instance.k3s_node.id
