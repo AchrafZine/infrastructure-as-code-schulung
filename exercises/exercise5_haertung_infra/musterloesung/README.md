@@ -1,4 +1,3 @@
-```markdown
 # Übung 5: Infrastruktur härten  
 **SSH-Härtung, Firewall & Fail2Ban mit OpenTofu**  
 **Plattform:** AWS | **Tool:** OpenTofu | **Schwierigkeit:** Fortgeschritten
@@ -141,4 +140,3 @@ Diese Maßnahmen sind Best Practices für produktive Umgebungen.
 ---
 
 *Erstellt für die IaC-Schulung 2026*
-```
