@@ -1,0 +1,314 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[ngerman]{babel}
+\usepackage{geometry}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{tcolorbox}
+\usepackage{booktabs}
+\usepackage{array}
+\geometry{margin=2.5cm}
+\definecolor{codebg}{RGB}{30,41,59}
+\definecolor{codecolor}{RGB}{147,197,253}
+\definecolor{accentblue}{RGB}{37,99,235}
+\definecolor{navyblue}{RGB}{30,58,95}
+\definecolor{lightblue}{RGB}{219,234,254}
+\definecolor{successgreen}{RGB}{22,101,52}
+\definecolor{lightgreen}{RGB}{220,252,231}
+\definecolor{errorred}{RGB}{153,27,27}
+\definecolor{lightred}{RGB}{254,226,226}
+\definecolor{lightyellow}{RGB}{254,249,195}
+\definecolor{warnorange}{RGB}{202,138,4}
+\lstdefinestyle{bash}{backgroundcolor=\color{codebg},basicstyle=\ttfamily\small\color{codecolor},breaklines=true,frame=single,rulecolor=\color{accentblue},showstringspaces=false}
+\tcbuselibrary{skins,breakable}
+\newtcolorbox{infobox}{colback=lightblue,colframe=accentblue,leftrule=4pt,toprule=0.5pt,bottomrule=0.5pt,rightrule=0.5pt,title={\textbf{Hinweis}},fonttitle=\color{accentblue},breakable}
+\newtcolorbox{warnbox}{colback=lightyellow,colframe=warnorange,leftrule=4pt,toprule=0.5pt,bottomrule=0.5pt,rightrule=0.5pt,title={\textbf{Wichtig}},fonttitle=\color{warnorange},breakable}
+\newtcolorbox{errorbox}{colback=lightred,colframe=errorred,leftrule=4pt,toprule=0.5pt,bottomrule=0.5pt,rightrule=0.5pt,title={\textbf{Achtung}},fonttitle=\color{errorred},breakable}
+\newtcolorbox{aufgabebox}{colback=lightblue,colframe=navyblue,leftrule=4pt,toprule=0.5pt,bottomrule=0.5pt,rightrule=0.5pt,title={\textbf{Aufgabe}},fonttitle=\color{navyblue},breakable}
+\newtcolorbox{fragenbox}{colback=lightgreen,colframe=successgreen,leftrule=4pt,toprule=0.5pt,bottomrule=0.5pt,rightrule=0.5pt,title={\textbf{Fragen}},fonttitle=\color{successgreen},breakable}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\textcolor{navyblue}{\textbf{IaC-Schulung 2026}}}
+\fancyhead[R]{\textcolor{navyblue}{Aufgabenblatt -- Übung 6: Kubernetes}}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{1pt}
+\hypersetup{colorlinks=true,linkcolor=accentblue,urlcolor=accentblue}
+\begin{document}
+\begin{center}
+{\color{navyblue}\rule{\textwidth}{2pt}}\vspace{0.5cm}\\
+{\Huge\bfseries\color{navyblue} Übung 6: Kubernetes kennenlernen}\\[0.3cm]
+{\Large\color{accentblue} Cluster, Nodes, Pods \& Namespaces mit Minikube}\\[0.2cm]
+{\large\color{gray} Plattform: Lokal $|$ Tool: Minikube \& kubectl $|$ Schwierigkeit: Einsteiger}
+\vspace{0.5cm}\\
+{\color{navyblue}\rule{\textwidth}{2pt}}
+\end{center}
+\vspace{0.5cm}
+
+\section*{\color{navyblue}Lernziele}
+Nach Abschluss dieser Übung sollen die Teilnehmer:
+\begin{itemize}
+  \item Verstehen, was ein Kubernetes-Cluster ist
+  \item Sich mit einem Kubernetes-Cluster verbinden können
+  \item Die verfügbaren Nodes anzeigen können
+  \item Vorhandene Pods in allen Namespaces anzeigen können
+  \item Den Unterschied zwischen Node, Pod und Namespace erklären können
+  \item Die wichtigsten Kubernetes-Befehle kennenlernen
+\end{itemize}
+
+\section*{\color{navyblue}Voraussetzungen}
+Für diese Übung wird ein lokales Kubernetes-Cluster mit Minikube verwendet.
+
+\vspace{0.4cm}
+\begin{center}
+\begin{tabular}{>{\bfseries}p{6cm} p{8cm}}
+\toprule
+\textcolor{navyblue}{Software} & \textcolor{navyblue}{Zweck} \\
+\midrule
+Kubernetes-Cluster & Container Runtime / Hypervisor \\
+\small(Docker Desktop/Engine, Minikube, Kind, K3s oder EKS) & \\
+\addlinespace
+kubectl & Kubernetes CLI \\
+\addlinespace
+Minikube & Lokales Kubernetes-Cluster \\
+\addlinespace
+Git & Klonen des GitLab-Repositories \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{\color{navyblue}Installation: Docker}
+
+\begin{aufgabebox}
+Minikube benötigt einen Treiber. Die einfachste Lösung ist Docker. Installiere Docker für dein Betriebssystem.
+\end{aufgabebox}
+
+\textbf{Windows:}
+\begin{itemize}
+  \item \textbf{Voraussetzungen:} Windows 10 oder Windows 11, WSL2 aktiviert, Virtualisierung im BIOS aktiviert
+  \item \textbf{Installation:} \href{https://www.docker.com/products/docker-desktop/}{Docker Desktop Download}
+  \item \textbf{Prüfen:} \texttt{docker version} (in PowerShell)
+\end{itemize}
+
+\begin{infobox}
+Administratorrechte sind nötig, oft ist ein Neustart erforderlich. Bei WSL2-Problemen: \texttt{wsl --install}
+\end{infobox}
+
+\textbf{Linux (Ubuntu/Debian):}
+\begin{lstlisting}[style=bash]
+sudo apt update
+sudo apt install docker.io -y
+sudo systemctl enable docker
+sudo systemctl start docker
+sudo usermod -aG docker $USER   # Danach neu anmelden
+\end{lstlisting}
+
+\textbf{macOS:}
+\begin{itemize}
+  \item \textbf{Installation:} \href{https://www.docker.com/products/docker-desktop/}{Docker Desktop Download}
+\end{itemize}
+
+\textbf{Prüfen (alle OS):}
+\begin{lstlisting}[style=bash]
+docker version
+\end{lstlisting}
+
+\section{\color{navyblue}Installation: kubectl}
+
+\begin{aufgabebox}
+Installiere \texttt{kubectl} -- das Kommandozeilenwerkzeug für Kubernetes.
+\end{aufgabebox}
+
+\textbf{Windows:}
+\begin{lstlisting}[style=bash]
+# Chocolatey (Administrator-PowerShell):
+choco install kubernetes-cli -y
+
+# Winget:
+winget install Kubernetes.kubectl
+\end{lstlisting}
+
+\textbf{Linux:}
+\begin{lstlisting}[style=bash]
+curl -LO "https://dl.k8s.io/release/$(curl -L -s \
+  https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
+chmod +x kubectl
+sudo mv kubectl /usr/local/bin/
+\end{lstlisting}
+
+\textbf{macOS:}
+\begin{lstlisting}[style=bash]
+brew install kubectl
+\end{lstlisting}
+
+\textbf{Prüfen (alle OS):}
+\begin{lstlisting}[style=bash]
+kubectl version --client
+\end{lstlisting}
+
+\section{\color{navyblue}Installation: Minikube}
+
+\begin{aufgabebox}
+Installiere Minikube, das ein lokales Kubernetes-Cluster erzeugt.
+\end{aufgabebox}
+
+\textbf{Windows:}
+\begin{lstlisting}[style=bash]
+# Chocolatey:
+choco install minikube -y
+
+# Winget:
+winget install Kubernetes.minikube
+\end{lstlisting}
+
+\textbf{Linux:}
+\begin{lstlisting}[style=bash]
+curl -LO https://storage.googleapis.com/minikube/releases/latest/minikube-linux-amd64
+sudo install minikube-linux-amd64 /usr/local/bin/minikube
+\end{lstlisting}
+
+\textbf{macOS:}
+\begin{lstlisting}[style=bash]
+brew install minikube
+\end{lstlisting}
+
+\textbf{Prüfen (alle OS):}
+\begin{lstlisting}[style=bash]
+minikube version
+\end{lstlisting}
+
+\section{\color{navyblue}Vorbereitung: Cluster starten}
+
+\begin{aufgabebox}
+Stelle sicher, dass Docker gestartet ist. Starte danach Minikube mit dem Docker-Treiber.
+\end{aufgabebox}
+
+\begin{lstlisting}[style=bash]
+minikube start --driver=docker
+\end{lstlisting}
+
+\begin{infobox}
+Minikube erstellt automatisch eine \textbf{kubeconfig-Datei}, über die kubectl den Cluster findet:
+\begin{itemize}
+  \item \textbf{Windows:} \texttt{C:\textbackslash Users\textbackslash <Benutzer>\textbackslash .kube\textbackslash config}
+  \item \textbf{Linux/macOS:} \texttt{\textasciitilde/.kube/config}
+\end{itemize}
+\end{infobox}
+
+Prüfe den aktuellen Kontext, um sicherzustellen, dass du mit Minikube verbunden bist:
+
+\begin{lstlisting}[style=bash]
+kubectl config current-context
+\end{lstlisting}
+
+\section{\color{navyblue}Aufgabe 1 -- Verbindung zum Cluster prüfen}
+
+\begin{aufgabebox}
+Prüfe die grundlegenden Cluster-Informationen mit folgendem Befehl.
+\end{aufgabebox}
+
+\begin{lstlisting}[style=bash]
+kubectl cluster-info
+\end{lstlisting}
+
+\begin{fragenbox}
+\begin{itemize}
+  \item Wird die Control Plane angezeigt?
+  \item Welche Informationen liefert der Befehl?
+\end{itemize}
+\end{fragenbox}
+
+\section{\color{navyblue}Aufgabe 2 -- Nodes anzeigen}
+
+\begin{aufgabebox}
+Lasse dir die Knoten (Nodes) deines Clusters auflisten.
+\end{aufgabebox}
+
+\begin{lstlisting}[style=bash]
+kubectl get nodes
+\end{lstlisting}
+
+\begin{fragenbox}
+\begin{itemize}
+  \item Wie viele Nodes gibt es?
+  \item Welchen Status haben sie?
+  \item Welche Kubernetes-Version wird verwendet?
+\end{itemize}
+\end{fragenbox}
+
+\section{\color{navyblue}Aufgabe 3 -- Pods anzeigen}
+
+\begin{aufgabebox}
+Lasse dir alle aktuell laufenden Pods im Cluster anzeigen.
+\end{aufgabebox}
+
+\begin{lstlisting}[style=bash]
+kubectl get pods --all-namespaces
+# Alternativ:
+kubectl get pods -A
+\end{lstlisting}
+
+\begin{fragenbox}
+\begin{itemize}
+  \item Welche Pods laufen?
+  \item In welchen Namespaces befinden sie sich?
+  \item Warum existieren diese Pods bereits in einem \glqq leeren\grqq{} Cluster?
+\end{itemize}
+\end{fragenbox}
+
+\section{\color{navyblue}Aufgabe 4 -- Namespaces anzeigen}
+
+\begin{aufgabebox}
+Zeige die bestehenden logischen Unterteilungen (Namespaces) an.
+\end{aufgabebox}
+
+\begin{lstlisting}[style=bash]
+kubectl get namespaces
+\end{lstlisting}
+
+\begin{fragenbox}
+\begin{itemize}
+  \item Welche Namespaces existieren standardmäßig?
+  \item Wofür werden sie verwendet?
+\end{itemize}
+\end{fragenbox}
+
+\section{\color{navyblue}Aufgabe 5 -- Theoriefragen}
+
+\begin{aufgabebox}
+Erkläre die folgenden Kernbegriffe in eigenen Worten.
+\end{aufgabebox}
+
+\textbf{Node}
+\begin{itemize}
+  \item Was ist ein Node?
+  \item Welche Aufgaben hat ein Node?
+\end{itemize}
+
+\textbf{Pod}
+\begin{itemize}
+  \item Was ist ein Pod?
+  \item Warum ist er die kleinste deploybare Einheit?
+\end{itemize}
+
+\textbf{Namespace}
+\begin{itemize}
+  \item Warum werden Namespaces verwendet?
+  \item Welche Vorteile bieten sie?
+\end{itemize}
+
+\section*{\color{navyblue}Akzeptanzkriterien -- Checkliste}
+Die Übung ist erfolgreich abgeschlossen wenn:
+\begin{itemize}[label=$\square$]
+  \item Minikube wurde erfolgreich gestartet (\texttt{minikube start})
+  \item \texttt{kubectl cluster-info} zeigt die Control Plane an
+  \item \texttt{kubectl get nodes} zeigt mindestens einen Node mit Status \texttt{Ready}
+  \item \texttt{kubectl get pods -A} listet die System-Pods auf
+  \item \texttt{kubectl get namespaces} zeigt die Standard-Namespaces
+  \item Die Theoriefragen zu Node, Pod und Namespace wurden beantwortet
+\end{itemize}
+
+\end{document}
