@@ -117,7 +117,9 @@ resource "aws_instance" "hardened_instance" {
       /etc/ssh/sshd_config
 
     # SSH-Port von 22 auf 2222 aendern
-    sed -i 's/^#*Port .*/Port 2222/' /etc/ssh/sshd_config
+    # Alle vorhandenen Port-Zeilen (kommentiert oder nicht) entfernen, dann neu setzen
+    sed -i '/^#*Port /d' /etc/ssh/sshd_config
+    echo "Port 2222" >> /etc/ssh/sshd_config
 
     # SSH-Dienst neu starten damit Aenderungen wirksam werden
     systemctl restart sshd
