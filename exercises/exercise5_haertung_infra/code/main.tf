@@ -121,6 +121,11 @@ resource "aws_instance" "hardened_instance" {
     sed -i '/^#*Port /d' /etc/ssh/sshd_config
     echo "Port 2222" >> /etc/ssh/sshd_config
 
+    # SELinux erlaubt sshd standardmaessig nur Port 22 (ssh_port_t).
+    # Port 2222 muss freigegeben werden, sonst schlaegt der sshd-Restart fehl.
+    dnf install -y policycoreutils-python-utils
+    semanage port -a -t ssh_port_t -p tcp 2222 2>/dev/null || semanage port -m -t ssh_port_t -p tcp 2222
+
     # SSH-Dienst neu starten damit Aenderungen wirksam werden
     systemctl restart sshd
 
@@ -128,7 +133,8 @@ resource "aws_instance" "hardened_instance" {
     # firewalld ist auf Amazon Linux 2023 vorinstalliert und nativ unterstuetzt
     # UFW ist NICHT in den AL2023-Repositories verfuegbar
 
-    # firewalld aktivieren und starten
+    # firewalld installieren (auf neueren AL2023-AMIs nicht mehr vorinstalliert), aktivieren und starten
+    dnf install -y firewalld
     systemctl enable firewalld
     systemctl start firewalld
 
@@ -151,17 +157,17 @@ resource "aws_instance" "hardened_instance" {
 
     # Jail-Konfiguration fuer SSH erstellen
     cat > /etc/fail2ban/jail.local <<'JAIL'
-[DEFAULT]
-bantime  = 3600
-findtime = 600
-maxretry = 5
+    [DEFAULT]
+    bantime  = 3600
+    findtime = 600
+    maxretry = 5
 
-[sshd]
-enabled  = true
-port     = 2222
-logpath  = /var/log/secure
-maxretry = 5
-JAIL
+    [sshd]
+    enabled  = true
+    port     = 2222
+    logpath  = /var/log/secure
+    maxretry = 5
+    JAIL
 
     # Fail2Ban beim Systemstart aktivieren und sofort starten
     systemctl enable fail2ban
