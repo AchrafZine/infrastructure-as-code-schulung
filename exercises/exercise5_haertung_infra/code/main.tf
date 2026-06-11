@@ -20,7 +20,7 @@ provider "aws" {
 }
 
 # ---------------------------------------------------------------------------
-# SSH key pair — automatisch generiert, kein manuelles Erstellen nötig
+# SSH key pair — automatisch generiert, kein manuelles Erstellen noetig
 # ---------------------------------------------------------------------------
 
 # RSA 4096-bit Private Key im Speicher generieren
@@ -122,46 +122,52 @@ resource "aws_instance" "hardened_instance" {
     # SSH-Dienst neu starten damit Aenderungen wirksam werden
     systemctl restart sshd
 
-    # ========== UFW FIREWALL ==========
-    # UFW installieren (Amazon Linux 2023 verwendet dnf)
-    dnf install -y ufw 2>/dev/null || yum install -y ufw
+    # ========== FIREWALLD (OS-FIREWALL) ==========
+    # firewalld ist auf Amazon Linux 2023 vorinstalliert und nativ unterstuetzt
+    # UFW ist NICHT in den AL2023-Repositories verfuegbar
 
-    # Default-Policy: eingehend blockieren, ausgehend erlauben
-    ufw default deny incoming
-    ufw default allow outgoing
+    # firewalld aktivieren und starten
+    systemctl enable firewalld
+    systemctl start firewalld
 
-    # Nur notwendige Ports freigeben
-    ufw allow 2222/tcp comment 'SSH gehaertet'
-    ufw allow 443/tcp  comment 'HTTPS'
+    # Standard-Policy: eingehend blockieren, ausgehend erlauben
+    firewall-cmd --set-default-zone=drop
 
-    # UFW ohne interaktive Rueckfrage aktivieren
-    ufw --force enable
+    # Nur notwendige Ports freigeben (permanent = ueberleben Neustart)
+    firewall-cmd --permanent --add-port=2222/tcp
+    firewall-cmd --permanent --add-port=443/tcp
+
+    # Standard-SSH-Service (Port 22) explizit entfernen
+    firewall-cmd --permanent --remove-service=ssh 2>/dev/null || true
+
+    # Regeln aktivieren
+    firewall-cmd --reload
 
     # ========== FAIL2BAN ==========
     # Fail2Ban installieren
-    dnf install -y fail2ban 2>/dev/null || yum install -y fail2ban
+    dnf install -y fail2ban
 
     # Jail-Konfiguration fuer SSH erstellen
     cat > /etc/fail2ban/jail.local <<'JAIL'
-    [DEFAULT]
-    bantime  = 3600
-    findtime = 600
-    maxretry = 5
+[DEFAULT]
+bantime  = 3600
+findtime = 600
+maxretry = 5
 
-    [sshd]
-    enabled  = true
-    port     = 2222
-    logpath  = /var/log/secure
-    maxretry = 5
-    JAIL
+[sshd]
+enabled  = true
+port     = 2222
+logpath  = /var/log/secure
+maxretry = 5
+JAIL
 
     # Fail2Ban beim Systemstart aktivieren und sofort starten
     systemctl enable fail2ban
     systemctl start fail2ban
 
     # ========== AUTOMATISCHE SICHERHEITSUPDATES ==========
-    dnf install -y dnf-automatic 2>/dev/null || true
-    systemctl enable --now dnf-automatic.timer 2>/dev/null || true
+    dnf install -y dnf-automatic
+    systemctl enable --now dnf-automatic.timer
 
     # Abschluss-Log schreiben
     echo "Haertung abgeschlossen!" >> /var/log/hardening.log

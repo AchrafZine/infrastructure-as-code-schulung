@@ -42,7 +42,7 @@
 {\color{navyblue}\rule{\textwidth}{2pt}}\vspace{0.5cm}\\
 {\Huge\bfseries\color{navyblue} Musterlösung: Übung 5}\\[0.3cm]
 {\Large\color{accentblue} Infrastruktur härten mit OpenTofu}\\[0.2cm]
-{\large\color{gray} SSH-Härtung $|$ Firewall $|$ Fail2Ban}
+{\large\color{gray} SSH-Härtung $|$ firewalld $|$ Fail2Ban}
 \vspace{0.5cm}\\
 {\color{navyblue}\rule{\textwidth}{2pt}}
 \end{center}
@@ -57,13 +57,20 @@ Versuche die Aufgaben zuerst selbstständig zu lösen!
 \section*{\color{navyblue}Übersicht der Lösung}
 Die vollständige \texttt{main.tf} besteht aus folgenden Blöcken:
 \begin{enumerate}
-  \item \textbf{Provider-Konfiguration} -- AWS Provider mit Region
+  \item \textbf{Provider-Konfiguration} -- AWS, TLS und Local Provider
   \item \textbf{AMI Data Source} -- Aktuellstes Amazon Linux 2023 Image
-  \item \textbf{SSH Key Pair} -- Eigenen öffentlichen Schlüssel importieren
+  \item \textbf{SSH Key Pair} -- Automatisch generiert via \texttt{tls\_private\_key}
   \item \textbf{Security Group} -- Nur Port 2222 und 443 erlaubt
   \item \textbf{EC2-Instanz} -- Mit \texttt{user\_data} für automatische Härtung
-  \item \textbf{Outputs} -- IP-Adresse und SSH-Befehl
+  \item \textbf{Outputs} -- IP-Adresse, SSH-Befehl und Key-Pfad
 \end{enumerate}
+
+\begin{infobox}
+\textbf{Hinweis zur Firewall-Wahl:} Diese Lösung verwendet \texttt{firewalld} statt UFW.
+UFW ist \textbf{nicht} in den Paketquellen von Amazon Linux 2023 verfügbar und kann nicht
+installiert werden. \texttt{firewalld} ist auf AL2023 vorinstalliert und die empfohlene
+OS-Firewall für Red-Hat-basierte Distributionen.
+\end{infobox}
 
 % ============================================================
 \section{\color{navyblue}Block 1 \& 2: Provider und AMI}
@@ -71,10 +78,9 @@ Die vollständige \texttt{main.tf} besteht aus folgenden Blöcken:
 \begin{lstlisting}[style=hcl]
 terraform {
   required_providers {
-    aws = {
-      source  = "hashicorp/aws"
-      version = "~> 5.0"
-    }
+    aws   = { source = "hashicorp/aws",   version = "~> 5.0" }
+    tls   = { source = "hashicorp/tls",   version = "~> 4.0" }
+    local = { source = "hashicorp/local", version = "~> 2.0" }
   }
 }
 
@@ -98,31 +104,45 @@ Der \texttt{data}-Block sucht automatisch das aktuellste Amazon Linux Image. So 
 \end{successbox}
 
 % ============================================================
-\section{\color{navyblue}Block 3: SSH Key Pair}
+\section{\color{navyblue}Block 3: SSH Key Pair (automatisch generiert)}
 
 \begin{lstlisting}[style=hcl]
-# Eigenen oeffentlichen SSH-Schluessel in AWS hinterlegen
+# RSA 4096-bit Private Key im Speicher generieren
+resource "tls_private_key" "deployer_key" {
+  algorithm = "RSA"
+  rsa_bits  = 4096
+}
+
+# Public Key in AWS registrieren
 resource "aws_key_pair" "deployer_key" {
   key_name   = "iac-schulung-key"
-  # Liest den oeffentlichen Schluessel vom lokalen Dateisystem
-  public_key = file("~/.ssh/id_ed25519.pub")
+  public_key = tls_private_key.deployer_key.public_key_openssh
+}
+
+# Private Key lokal speichern (Berechtigungen: nur Eigentuemer darf lesen)
+resource "local_file" "private_key" {
+  content         = tls_private_key.deployer_key.private_key_pem
+  filename        = "${path.module}/iac-schulung-key.pem"
+  file_permission = "0400"
 }
 \end{lstlisting}
 
 \begin{successbox}
-\texttt{file()} ist eine OpenTofu-Funktion die den Inhalt einer lokalen Datei einliest. So wird der SSH-Key nicht hart in den Code geschrieben sondern dynamisch gelesen -- sauberer und sicherer.
+Der \texttt{tls\_private\_key}-Block generiert eine RSA-4096-Schlüsselpaar vollständig in OpenTofu -- kein manuelles \texttt{ssh-keygen} nötig. Der private Schlüssel wird mit \texttt{file\_permission = "0400"} geschützt (SSH verweigert sonst die Nutzung).
 \end{successbox}
+
+\begin{warnbox}
+Der private Schlüssel wird im OpenTofu State File gespeichert. Für Produktionsumgebungen sollte der State verschlüsselt oder ein externes Secret-Management (z.B. Vault) verwendet werden.
+\end{warnbox}
 
 % ============================================================
 \section{\color{navyblue}Block 4: Gehärtete Security Group}
 
 \begin{lstlisting}[style=hcl]
-# Security Group: Deny All -- Allow Specific
 resource "aws_security_group" "hardened_sg" {
   name        = "hardened-security-group"
   description = "Gehaertete Security Group: nur SSH (2222) und HTTPS (443)"
 
-  # SSH auf nicht-standardmaessigem Port erlauben
   ingress {
     description = "SSH auf Port 2222"
     from_port   = 2222
@@ -131,7 +151,6 @@ resource "aws_security_group" "hardened_sg" {
     cidr_blocks = ["0.0.0.0/0"]
   }
 
-  # HTTPS erlauben
   ingress {
     description = "HTTPS"
     from_port   = 443
@@ -140,7 +159,6 @@ resource "aws_security_group" "hardened_sg" {
     cidr_blocks = ["0.0.0.0/0"]
   }
 
-  # Ausgehender Verkehr: alles erlaubt
   egress {
     description = "Ausgehender Verkehr erlaubt"
     from_port   = 0
@@ -149,25 +167,18 @@ resource "aws_security_group" "hardened_sg" {
     cidr_blocks = ["0.0.0.0/0"]
   }
 
-  tags = {
-    Name = "IaC-Hardened-SG"
-  }
+  tags = { Name = "IaC-Hardened-SG" }
 }
 \end{lstlisting}
 
 \begin{successbox}
-\texttt{protocol = "-1"} im egress-Block bedeutet ``alle Protokolle''. \texttt{from\_port = 0} und \texttt{to\_port = 0} bedeutet alle Ports. Das ist der Standard für ausgehenden Verkehr -- Server müssen Updates herunterladen können.
+\texttt{protocol = "-1"} im egress-Block bedeutet ``alle Protokolle''. Port 22 (Standard-SSH) ist absichtlich nicht enthalten -- Verbindungsversuche auf Port 22 werden von AWS mit \texttt{Connection refused} abgelehnt.
 \end{successbox}
-
-\begin{infobox}
-Port 22 (Standard-SSH) ist absichtlich nicht in der Security Group enthalten. Versuche nach dem Deployment, dich über Port 22 zu verbinden -- du wirst \texttt{Connection refused} erhalten. Das ist das gewünschte Verhalten!
-\end{infobox}
 
 % ============================================================
 \section{\color{navyblue}Block 5: EC2-Instanz mit user\_data}
 
 \begin{lstlisting}[style=hcl]
-# Gehaertete EC2-Instanz
 resource "aws_instance" "hardened_instance" {
   ami                         = data.aws_ami.amazon_linux.id
   instance_type               = "t2.micro"
@@ -175,129 +186,110 @@ resource "aws_instance" "hardened_instance" {
   key_name                    = aws_key_pair.deployer_key.key_name
   vpc_security_group_ids      = [aws_security_group.hardened_sg.id]
 
-  # Cloud-Init Skript: wird beim ersten Start automatisch ausgefuehrt
   user_data = <<-EOF
     #!/bin/bash
     set -e
 
     # ========== SSH-HAERTUNG ==========
-    # Root-Login deaktivieren
     sed -i 's/^#*PermitRootLogin.*/PermitRootLogin no/' \
       /etc/ssh/sshd_config
-
-    # Passwort-Authentifizierung deaktivieren (nur SSH-Key)
     sed -i 's/^#*PasswordAuthentication.*/PasswordAuthentication no/' \
       /etc/ssh/sshd_config
-
-    # SSH-Port von 22 auf 2222 aendern
     sed -i 's/^#*Port .*/Port 2222/' /etc/ssh/sshd_config
-
-    # SSH-Dienst neu starten
     systemctl restart sshd
 
-    # ========== UFW FIREWALL ==========
-    # UFW installieren (Amazon Linux verwendet dnf/yum)
-    dnf install -y ufw 2>/dev/null || yum install -y ufw
-
-    # Default-Policy: eingehend blockieren, ausgehend erlauben
-    ufw default deny incoming
-    ufw default allow outgoing
-
-    # Nur notwendige Ports freigeben
-    ufw allow 2222/tcp comment 'SSH gehaertet'
-    ufw allow 443/tcp  comment 'HTTPS'
-
-    # UFW ohne Rueckfrage aktivieren
-    ufw --force enable
+    # ========== FIREWALLD (OS-FIREWALL) ==========
+    systemctl enable firewalld
+    systemctl start firewalld
+    firewall-cmd --set-default-zone=drop
+    firewall-cmd --permanent --add-port=2222/tcp
+    firewall-cmd --permanent --add-port=443/tcp
+    firewall-cmd --permanent --remove-service=ssh 2>/dev/null || true
+    firewall-cmd --reload
 
     # ========== FAIL2BAN ==========
-    # Fail2Ban installieren
-    dnf install -y fail2ban 2>/dev/null || yum install -y fail2ban
-
-    # Jail-Konfiguration fuer SSH erstellen
+    dnf install -y fail2ban
     cat > /etc/fail2ban/jail.local <<'JAIL'
-    [DEFAULT]
-    bantime  = 3600
-    findtime = 600
-    maxretry = 5
+[DEFAULT]
+bantime  = 3600
+findtime = 600
+maxretry = 5
 
-    [sshd]
-    enabled  = true
-    port     = 2222
-    logpath  = /var/log/secure
-    maxretry = 5
-    JAIL
-
-    # Fail2Ban aktivieren und starten
+[sshd]
+enabled  = true
+port     = 2222
+logpath  = /var/log/secure
+maxretry = 5
+JAIL
     systemctl enable fail2ban
     systemctl start fail2ban
 
     # ========== AUTOMATISCHE UPDATES ==========
-    dnf install -y dnf-automatic 2>/dev/null || true
-    systemctl enable --now dnf-automatic.timer 2>/dev/null || true
+    dnf install -y dnf-automatic
+    systemctl enable --now dnf-automatic.timer
 
     echo "Haertung abgeschlossen!" >> /var/log/hardening.log
   EOF
 
-  tags = {
-    Name = "IaC-Hardened-Instance"
-  }
+  tags = { Name = "IaC-Hardened-Instance" }
 }
 \end{lstlisting}
 
 \begin{successbox}
-Das \texttt{user\_data}-Skript wird \textbf{einmalig beim ersten Start} der Instanz automatisch als root ausgeführt. Das Ergebnis kann in \texttt{/var/log/cloud-init-output.log} auf der VM eingesehen werden.
+\texttt{set -e} sorgt dafür, dass das Skript bei jedem Fehler sofort abbricht -- fehlerhafte Härtungsmaßnahmen können nicht still übergangen werden. Das \texttt{user\_data}-Skript wird \textbf{einmalig beim ersten Start} als root ausgeführt. Logs sind unter \texttt{/var/log/cloud-init-output.log} einsehbar.
 \end{successbox}
 
-\begin{warnbox}
-\texttt{set -e} am Anfang des Skripts bewirkt, dass das Skript bei einem Fehler sofort abbricht. Das verhindert dass fehlerhafte Härtungsmaßnahmen still übergangen werden.
-\end{warnbox}
+\begin{infobox}
+\textbf{Warum firewalld statt UFW?}
+UFW (Uncomplicated Firewall) ist für Debian/Ubuntu-Systeme entwickelt und nicht in den Paketquellen von Amazon Linux 2023 verfügbar. \texttt{firewalld} ist die Standard-Firewall auf Red-Hat-basierten Systemen (RHEL, Fedora, Amazon Linux) und auf AL2023 bereits vorinstalliert. Die Konzepte sind identisch: Default-Zone auf \texttt{drop} entspricht \texttt{ufw default deny incoming}, und \texttt{firewall-cmd --permanent --add-port} entspricht \texttt{ufw allow}.
+\end{infobox}
 
 % ============================================================
 \section{\color{navyblue}Block 6: Outputs}
 
 \begin{lstlisting}[style=hcl]
-# Oeffentliche IP-Adresse ausgeben
 output "instance_ip" {
   value       = aws_instance.hardened_instance.public_ip
   description = "Die oeffentliche IP-Adresse der gehaerteten Instanz"
 }
 
-# Fertigen SSH-Befehl ausgeben
 output "ssh_command" {
-  value       = "ssh -p 2222 ec2-user@${aws_instance.hardened_instance.public_ip}"
+  value       = "ssh -p 2222 -i ${local_file.private_key.filename} ec2-user@${aws_instance.hardened_instance.public_ip}"
   description = "SSH-Befehl fuer die Verbindung zur gehaerteten Instanz"
+}
+
+output "private_key_path" {
+  value       = local_file.private_key.filename
+  description = "Pfad zur automatisch generierten Private-Key-Datei"
 }
 \end{lstlisting}
 
 \begin{successbox}
-Der \texttt{ssh\_command}-Output gibt einen fertigen SSH-Befehl aus. So muss die IP-Adresse nicht manuell kopiert und eingefügt werden -- einfach die Ausgabe von \texttt{tofu apply} kopieren und ausführen.
+Der \texttt{ssh\_command}-Output enthält \texttt{-i \$\{...\}} um automatisch auf den generierten Private Key zu verweisen. Nach \texttt{tofu apply} einfach die Ausgabe kopieren und ausführen -- kein manuelles Zusammenbauen des Befehls nötig.
 \end{successbox}
 
 % ============================================================
 \section{\color{navyblue}Deployment und Verifikation}
 
 \begin{lstlisting}[style=bash]
-# Initialisieren
 tofu init
-
-# Deployen
 tofu apply
 \end{lstlisting}
 
 Erwartete Ausgabe nach \texttt{tofu apply}:
 \begin{lstlisting}[style=bash]
-Apply complete! Resources: 3 added, 0 changed, 0 destroyed.
+Apply complete! Resources: 4 added, 0 changed, 0 destroyed.
 
 Outputs:
-instance_ip  = "54.123.45.67"
-ssh_command  = "ssh -p 2222 ec2-user@54.123.45.67"
+instance_ip      = "54.123.45.67"
+private_key_path = "./iac-schulung-key.pem"
+ssh_command      = "ssh -p 2222 -i ./iac-schulung-key.pem ec2-user@54.123.45.67"
 \end{lstlisting}
 
-\textbf{Warten bis Cloud-Init fertig ist (ca. 2 Minuten), dann verbinden:}
+\textbf{Ca. 2 Minuten warten bis Cloud-Init fertig ist, dann verbinden:}
 \begin{lstlisting}[style=bash]
 # SSH ueber Port 2222 -- sollte funktionieren
-ssh -p 2222 ec2-user@<INSTANCE_IP>
+ssh -p 2222 -i ./iac-schulung-key.pem ec2-user@<INSTANCE_IP>
 
 # SSH ueber Port 22 -- sollte NICHT funktionieren
 ssh ec2-user@<INSTANCE_IP>
@@ -306,21 +298,22 @@ ssh ec2-user@<INSTANCE_IP>
 
 \textbf{Auf der VM verifizieren:}
 \begin{lstlisting}[style=bash]
-# UFW Status pruefen
-sudo ufw status verbose
+# firewalld Status pruefen
+sudo firewall-cmd --list-all
 
-# Erwartete Ausgabe:
-# Status: active
-# To                   Action  From
-# 2222/tcp             ALLOW   Anywhere
-# 443/tcp              ALLOW   Anywhere
+# Erwartete Ausgabe (Auszug):
+#   target: DROP
+#   ports: 2222/tcp 443/tcp
 
 # Fail2Ban Status pruefen
 sudo fail2ban-client status sshd
 
-# Cloud-Init Log pruefen
+# Haertungs-Log pruefen
 cat /var/log/hardening.log
 # Erwartete Ausgabe: Haertung abgeschlossen!
+
+# Cloud-Init Log bei Problemen
+cat /var/log/cloud-init-output.log
 \end{lstlisting}
 
 \begin{errorbox}
@@ -339,13 +332,13 @@ tofu destroy
 \midrule
 \texttt{Connection refused} auf Port 2222 & Cloud-Init noch nicht fertig -- 2 Minuten warten \\
 \addlinespace
-\texttt{Permission denied (publickey)} & SSH-Key wurde nicht korrekt importiert -- \texttt{aws\_key\_pair} prüfen \\
+\texttt{Permission denied (publickey)} & Key-Datei prüfen: \texttt{ls -la iac-schulung-key.pem} muss \texttt{-r--------} zeigen \\
 \addlinespace
-\texttt{file not found: id\_ed25519.pub} & SSH-Key existiert nicht -- erst \texttt{ssh-keygen} ausführen \\
+\texttt{InvalidKeyPair.Duplicate} & Key-Name bereits vorhanden -- \texttt{tofu destroy} zuerst oder \texttt{key\_name} ändern \\
 \addlinespace
-\texttt{InvalidKeyPair.Duplicate} & Key-Name bereits vorhanden -- \texttt{key\_name} ändern oder \texttt{tofu destroy} zuerst \\
+Fail2Ban nicht aktiv & \texttt{/var/log/secure} prüfen; AL2023 nutzt diesen Pfad statt \texttt{auth.log} \\
 \addlinespace
-Fail2Ban nicht aktiv & Amazon Linux 2023 nutzt \texttt{/var/log/secure} statt \texttt{auth.log} -- \texttt{logpath} prüfen \\
+\texttt{firewalld} nicht gestartet & \texttt{systemctl status firewalld} auf VM prüfen; Cloud-Init-Log lesen \\
 \bottomrule
 \end{tabular}
 
@@ -354,9 +347,9 @@ Fail2Ban nicht aktiv & Amazon Linux 2023 nutzt \texttt{/var/log/secure} statt \t
 \begin{itemize}[label=$\square$]
   \item \texttt{main.tf} enthält alle 6 Blöcke (Provider, AMI, Key Pair, Security Group, EC2, Outputs)
   \item Security Group erlaubt nur Port 2222 und 443 -- Port 22 ist blockiert
-  \item SSH-Verbindung über Port 2222 funktioniert erfolgreich
+  \item SSH-Verbindung über Port 2222 mit generiertem Key funktioniert
   \item SSH-Verbindung über Port 22 wird mit \texttt{Connection refused} abgelehnt
-  \item \texttt{sudo ufw status} zeigt Port 2222 und 443 als \texttt{ALLOW}
+  \item \texttt{sudo firewall-cmd --list-all} zeigt \texttt{target: DROP} und Ports 2222, 443
   \item \texttt{sudo fail2ban-client status sshd} zeigt Fail2Ban als aktiv
   \item \texttt{/var/log/hardening.log} enthält ``Haertung abgeschlossen!''
   \item \texttt{tofu destroy} hat alle Ressourcen gelöscht
