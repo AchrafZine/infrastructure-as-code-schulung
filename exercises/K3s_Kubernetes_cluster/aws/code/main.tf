@@ -27,29 +27,29 @@ provider "aws" {
 # SSH key pair — Auto-generated if key_name is not provided.
 # ---------------------------------------------------------------------------
 
-resource "tls_private_key" "k3s_key" {
-  count     = var.key_name == null ? 1 : 0
-  algorithm = "RSA"
-  rsa_bits  = 4096
-}
+#resource "tls_private_key" "k3s_key" {
+ # count     = var.key_name == null ? 1 : 0
+ # algorithm = "RSA"
+ # rsa_bits  = 4096
+#}
 
-resource "aws_key_pair" "k3s_keypair" {
-  count      = var.key_name == null ? 1 : 0
-  key_name   = "${var.instance_name}-key"
-  public_key = tls_private_key.k3s_key[0].public_key_openssh
+#resource "aws_key_pair" "k3s_keypair" {
+ # count      = var.key_name == null ? 1 : 0
+ # key_name   = "${var.instance_name}-key"
+  #public_key = tls_private_key.k3s_key[0].public_key_openssh
 
-  tags = {
-    Name      = "${var.instance_name}-key"
-    ManagedBy = "OpenTofu"
-  }
-}
+  #tags = {
+   # Name      = "${var.instance_name}-key"
+   # ManagedBy = "OpenTofu"
+ # }
+#}
 
-resource "local_file" "private_key" {
-  count           = var.key_name == null ? 1 : 0
-  content         = tls_private_key.k3s_key[0].private_key_pem
-  filename        = "${path.module}/${var.instance_name}-key.pem"
-  file_permission = "0400"
-}
+#resource "local_file" "private_key" {
+ # count           = var.key_name == null ? 1 : 0
+ # content         = tls_private_key.k3s_key[0].private_key_pem
+  #filename        = "${path.module}/${var.instance_name}-key.pem"
+  #file_permission = "0400"
+#}
 
 # ---------------------------------------------------------------------------
 # Locals — Resolves key, security group, and private key based on the environment
@@ -63,28 +63,28 @@ locals {
 }
 
 # ---------------------------------------------------------------------------
-# AMI — auto si ami_id vide, sinon utilise l'ID fourni
+# AMI — auto
 # ---------------------------------------------------------------------------
 
-data "aws_ami" "ubuntu" {
-  count       = var.ami_id == "" ? 1 : 0
-  most_recent = true
-  owners      = ["099720109477"]
-
-  filter {
+#data "aws_ami" "ubuntu" {
+ # count       = var.ami_id == "" ? 1 : 0
+#  most_recent = true
+#  owners      = ["099720109477"]
+#
+#  filter {
     name   = "name"
-    values = ["ubuntu/images/hvm-ssd/ubuntu-jammy-22.04-amd64-server-*"]
-  }
+#    values = ["ubuntu/images/hvm-ssd/ubuntu-jammy-22.04-amd64-server-*"]
+ # }
+#
+ # filter {
+ #   name   = "virtualization-type"
+ #   values = ["hvm"]
+ # }
+#}
 
-  filter {
-    name   = "virtualization-type"
-    values = ["hvm"]
-  }
-}
-
-locals {
-  ami_id = var.ami_id != "" ? var.ami_id : data.aws_ami.ubuntu[0].id
-}
+#locals {
+ # ami_id = var.ami_id != "" ? var.ami_id : data.aws_ami.ubuntu[0].id
+#}
 
 # ---------------------------------------------------------------------------
 # Security Group — Only created if security_group_id is not provided.
@@ -147,10 +147,10 @@ resource "aws_security_group" "k3s_sg" {
 # ---------------------------------------------------------------------------
 
 resource "aws_instance" "k3s_node" {
-  ami                    = local.ami_id
+  ami                    = "ami-005e66ba9068f1c2a"
   instance_type          = var.instance_type
-  key_name               = local.key_name
-  vpc_security_group_ids = [local.security_group_id]
+  key_name               = "vockey"
+  vpc_security_group_ids =[sg-02e27b6e25a9c09cc]
 
   user_data = <<-USERDATA
     #!/bin/bash
@@ -213,16 +213,16 @@ resource "aws_eip" "k3s_eip" {
 # Kubeconfig — Automatically retrieved from ~/.kube/config
 # ---------------------------------------------------------------------------
 
-resource "null_resource" "get_kubeconfig" {
-  depends_on = [aws_eip.k3s_eip]
+#resource "null_resource" "get_kubeconfig" {
+ # depends_on = [aws_eip.k3s_eip]
 
-  connection {
-    type        = "ssh"
-    user        = "ubuntu"
-    private_key = local.private_key_pem
-    host        = aws_eip.k3s_eip.public_ip
-    timeout     = "8m"
-  }
+  #connection {
+   # type        = "ssh"
+    #user        = "ubuntu"
+    #private_key = local.private_key_pem
+    #host        = aws_eip.k3s_eip.public_ip
+    #timeout     = "8m"
+  #}
 
   provisioner "remote-exec" {
     inline = [
