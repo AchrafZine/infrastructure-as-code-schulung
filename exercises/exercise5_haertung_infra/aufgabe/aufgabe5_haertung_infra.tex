@@ -53,7 +53,8 @@ Nach dieser Übung kannst du:
 \begin{itemize}
   \item Eine EC2-Instanz mit gehärteter SSH-Konfiguration per OpenTofu bereitstellen
   \item AWS Security Groups nach dem Prinzip \textit{Deny All -- Allow Specific} konfigurieren
-  \item UFW (Uncomplicated Firewall) auf Betriebssystem-Ebene per Cloud-Init einrichten
+  \item Ein SSH-Schlüsselpaar automatisch in OpenTofu generieren und verwalten
+  \item \texttt{firewalld} auf Betriebssystem-Ebene per Cloud-Init einrichten
   \item Fail2Ban gegen Brute-Force-Angriffe auf SSH konfigurieren
   \item Den Unterschied zwischen Cloud-Firewall und OS-Firewall erklären
 \end{itemize}
@@ -62,8 +63,7 @@ Nach dieser Übung kannst du:
 \begin{itemize}
   \item Übung 1 (Hello World auf AWS) wurde erfolgreich abgeschlossen
   \item OpenTofu ist installiert (\texttt{tofu --version} im Terminal testen)
-  \item Zugang zum AWS Academy Learner Lab
-  \item Ein eigenes SSH-Schlüsselpaar ist vorhanden (\texttt{ls \textasciitilde/.ssh/id\_ed25519.pub})
+  \item Zugang zum AWS Academy Learner Lab und Credentials konfiguriert
 \end{itemize}
 
 \begin{warnbox}
@@ -83,23 +83,33 @@ cd exercises/exercise5
 \end{lstlisting}
 
 % ============================================================
-\section{\color{navyblue}Aufgabe 2: SSH-Key in AWS hinterlegen}
+\section{\color{navyblue}Aufgabe 2: SSH-Schlüsselpaar automatisch generieren}
 
 \begin{aufgabebox}
-Damit du dich ohne Passwort auf der VM anmelden kannst, muss dein öffentlicher SSH-Schlüssel in AWS hinterlegt werden. Erstelle eine Ressource \texttt{aws\_key\_pair} in deiner \texttt{main.tf} die deinen lokalen SSH-Key importiert.
+Damit du dich ohne Passwort auf der VM anmelden kannst, muss ein SSH-Schlüsselpaar in AWS hinterlegt werden. Statt einen vorhandenen lokalen Schlüssel einzulesen, soll OpenTofu das Schlüsselpaar automatisch generieren und verwalten -- wie in den vorherigen Übungen.
+
+Erstelle in deiner \texttt{main.tf} drei Ressourcen:
+\begin{enumerate}
+  \item Den privaten Schlüssel im Speicher generieren (\texttt{tls\_private\_key})
+  \item Den öffentlichen Schlüssel in AWS registrieren (\texttt{aws\_key\_pair})
+  \item Den privaten Schlüssel lokal speichern (\texttt{local\_file})
+\end{enumerate}
 \end{aufgabebox}
 
 \begin{infobox}
-Den Inhalt deines öffentlichen Schlüssels kannst du mit folgendem Befehl anzeigen:\\
-\texttt{cat \textasciitilde/.ssh/id\_ed25519.pub}
+Dafür werden drei Provider benötigt: \texttt{aws}, \texttt{tls} und \texttt{local}. Alle drei müssen im \texttt{terraform}-Block unter \texttt{required\_providers} deklariert werden.
 \end{infobox}
 
 \textbf{Hinweise zur Umsetzung:}
 \begin{itemize}
-  \item Ressource: \texttt{aws\_key\_pair}
-  \item Attribut \texttt{public\_key}: Lies den Schlüssel mit \texttt{file(\textasciitilde/.ssh/id\_ed25519.pub)} ein
-  \item Vergiss nicht, den Key-Namen als Variable oder direkt als \texttt{key\_name} in der EC2-Instanz anzugeben
+  \item \texttt{tls\_private\_key}: Algorithmus \texttt{RSA}, 4096 Bit
+  \item \texttt{aws\_key\_pair}: Attribut \texttt{public\_key} auf \texttt{tls\_private\_key.<name>.public\_key\_openssh} setzen
+  \item \texttt{local\_file}: Attribut \texttt{file\_permission = "0400"} setzen (SSH verweigert Schlüssel mit zu offenen Berechtigungen)
 \end{itemize}
+
+\begin{successbox}
+Kein manuelles \texttt{ssh-keygen} nötig! OpenTofu generiert den Schlüssel beim ersten \texttt{tofu apply} automatisch und speichert ihn als \texttt{.pem}-Datei im Projektordner.
+\end{successbox}
 
 % ============================================================
 \section{\color{navyblue}Aufgabe 3: Security Group härten}
@@ -124,6 +134,7 @@ In AWS Security Groups gilt: Was nicht explizit erlaubt ist, wird automatisch bl
   \item Verwende \texttt{ingress}-Blöcke für eingehenden Verkehr
   \item Verwende einen \texttt{egress}-Block für ausgehenden Verkehr
   \item Protokoll für alle: \texttt{"tcp"}, CIDR: \texttt{"0.0.0.0/0"}
+  \item Für den egress-Block gilt: \texttt{protocol = "-1"} bedeutet alle Protokolle
 \end{itemize}
 
 % ============================================================
@@ -148,28 +159,40 @@ Der SSH-Port muss sowohl in der Security Group (Aufgabe 3) als auch in der \text
 \begin{lstlisting}[style=hcl]
 user_data = <<-EOF
   #!/bin/bash
+  set -e
   # Hier deine SSH-Haertungsbefehle eintragen
+  # Tipp: sed -i 's/^#*Port .*/Port 2222/' /etc/ssh/sshd_config
   ...
   systemctl restart sshd
 EOF
 \end{lstlisting}
 
 % ============================================================
-\section{\color{navyblue}Aufgabe 5: UFW Firewall einrichten}
+\section{\color{navyblue}Aufgabe 5: firewalld einrichten}
 
 \begin{aufgabebox}
-Ergänze das \texttt{user\_data}-Skript um die Installation und Konfiguration von UFW:
+Ergänze das \texttt{user\_data}-Skript um die Konfiguration von \texttt{firewalld} als zweite Sicherheitsebene auf Betriebssystem-Ebene:
 \begin{enumerate}
-  \item UFW installieren: \texttt{apt install ufw -y} (oder \texttt{yum} für Amazon Linux)
-  \item Default-Policy setzen: eingehend \textbf{deny}, ausgehend \textbf{allow}
-  \item Port 2222 (SSH) und 443 (HTTPS) explizit erlauben
-  \item UFW aktivieren (ohne Bestätigungsabfrage: \texttt{ufw --force enable})
+  \item \texttt{firewalld} aktivieren und starten (\texttt{systemctl enable} und \texttt{start})
+  \item Standard-Zone auf \texttt{drop} setzen (alles eingehende blockieren)
+  \item Port 2222 (SSH) und 443 (HTTPS) permanent freigeben
+  \item Standard-SSH-Service (Port 22) entfernen
+  \item Regeln laden (\texttt{firewall-cmd --reload})
 \end{enumerate}
 \end{aufgabebox}
 
 \begin{infobox}
-UFW ist die zweite Sicherheitsebene -- zusätzlich zur AWS Security Group. Auch wenn jemand die Cloud-Firewall umgeht, blockiert UFW den Zugriff auf OS-Ebene.
+\texttt{firewalld} ist auf Amazon Linux 2023 bereits vorinstalliert -- keine Installation nötig. Es ist die Standard-Firewall auf Red-Hat-basierten Systemen (RHEL, Fedora, Amazon Linux).
+
+\texttt{firewalld} ist die zweite Sicherheitsebene, zusätzlich zur AWS Security Group. Auch wenn jemand die Cloud-Firewall umgeht, blockiert \texttt{firewalld} den Zugriff auf OS-Ebene.
 \end{infobox}
+
+\textbf{Hinweise zu den Befehlen:}
+\begin{itemize}
+  \item \texttt{firewall-cmd --set-default-zone=drop} -- blockiert alles eingehende (entspricht \textit{deny incoming})
+  \item \texttt{firewall-cmd --permanent --add-port=2222/tcp} -- öffnet Port dauerhaft
+  \item \texttt{--permanent} ist wichtig: ohne dieses Flag gehen die Regeln beim Neustart verloren
+\end{itemize}
 
 % ============================================================
 \section{\color{navyblue}Aufgabe 6: Fail2Ban installieren}
@@ -177,19 +200,22 @@ UFW ist die zweite Sicherheitsebene -- zusätzlich zur AWS Security Group. Auch 
 \begin{aufgabebox}
 Ergänze das \texttt{user\_data}-Skript um die Installation und Konfiguration von Fail2Ban:
 \begin{enumerate}
-  \item Fail2Ban installieren
+  \item Fail2Ban installieren (\texttt{dnf install -y fail2ban})
   \item Fail2Ban aktivieren und starten (\texttt{systemctl enable} und \texttt{start})
   \item Eine Jail-Konfiguration für SSH erstellen unter \texttt{/etc/fail2ban/jail.local}:
   \begin{itemize}
     \item \texttt{maxretry = 5} (Sperrung nach 5 Fehlversuchen)
     \item \texttt{bantime = 3600} (Sperrung für 1 Stunde)
     \item \texttt{port = 2222} (unser angepasster SSH-Port)
+    \item \texttt{logpath = /var/log/secure} (Auth-Log auf Amazon Linux)
   \end{itemize}
 \end{enumerate}
 \end{aufgabebox}
 
 \begin{successbox}
-Fail2Ban überwacht \texttt{/var/log/auth.log} und sperrt automatisch IPs die zu viele Fehlversuche haben. So werden Brute-Force-Angriffe auf SSH blockiert.
+Fail2Ban überwacht \texttt{/var/log/secure} und sperrt automatisch IPs die zu viele Fehlversuche haben. So werden Brute-Force-Angriffe auf SSH blockiert.
+
+\textbf{Hinweis:} Auf Amazon Linux verwendet der SSH-Daemon \texttt{/var/log/secure} statt \texttt{/var/log/auth.log} (wie auf Ubuntu/Debian). Der richtige Pfad in \texttt{jail.local} ist daher \texttt{logpath = /var/log/secure}.
 \end{successbox}
 
 % ============================================================
@@ -199,9 +225,15 @@ Fail2Ban überwacht \texttt{/var/log/auth.log} und sperrt automatisch IPs die zu
 Füge am Ende der \texttt{main.tf} folgende Outputs hinzu damit du nach dem Deployment sofort die nötigen Verbindungsinformationen siehst:
 \begin{itemize}
   \item \texttt{instance\_ip}: Die öffentliche IP-Adresse der Instanz
-  \item \texttt{ssh\_command}: Ein fertiger SSH-Befehl mit Port 2222 (als \texttt{string}-Ausgabe)
+  \item \texttt{ssh\_command}: Ein fertiger SSH-Befehl mit Port 2222 und dem Pfad zum generierten Key
+  \item \texttt{private\_key\_path}: Der Pfad zur lokal gespeicherten \texttt{.pem}-Datei
 \end{itemize}
 \end{aufgabebox}
+
+\begin{infobox}
+Da der SSH-Key automatisch generiert wird, muss der \texttt{ssh\_command}-Output auch den Pfad zur Key-Datei enthalten:\\
+\texttt{"ssh -p 2222 -i \$\{local\_file.<name>.filename\} ec2-user@\$\{...\}"}
+\end{infobox}
 
 % ============================================================
 \section{\color{navyblue}Aufgabe 8: Deployment und Verifikation}
@@ -215,24 +247,34 @@ tofu init
 tofu apply
 \end{lstlisting}
 
+\begin{warnbox}
+Nach \texttt{tofu apply} ca. \textbf{2 Minuten warten} bevor du dich verbindest. Das \texttt{user\_data}-Skript läuft im Hintergrund und braucht Zeit zum Abschluss.
+\end{warnbox}
+
 \textbf{Verifikation -- teste folgendes:}
 \begin{enumerate}
-  \item SSH-Verbindung über Port 2222 herstellen:
+  \item SSH-Verbindung über Port 2222 herstellen (den fertigen Befehl aus \texttt{ssh\_command} kopieren):
 \begin{lstlisting}[style=bash]
-ssh -p 2222 ec2-user@<INSTANCE_IP>
+ssh -p 2222 -i ./iac-schulung-key.pem ec2-user@<INSTANCE_IP>
 \end{lstlisting}
   \item SSH auf Standard-Port 22 sollte \textbf{nicht} funktionieren:
 \begin{lstlisting}[style=bash]
 ssh ec2-user@<INSTANCE_IP>
 # Erwartete Ausgabe: Connection refused
 \end{lstlisting}
-  \item UFW-Status auf der VM prüfen:
+  \item \texttt{firewalld}-Status auf der VM prüfen:
 \begin{lstlisting}[style=bash]
-sudo ufw status verbose
+sudo firewall-cmd --list-all
+# Erwartete Ausgabe: target: DROP, ports: 2222/tcp 443/tcp
 \end{lstlisting}
   \item Fail2Ban-Status prüfen:
 \begin{lstlisting}[style=bash]
 sudo fail2ban-client status sshd
+\end{lstlisting}
+  \item Härtungs-Log prüfen:
+\begin{lstlisting}[style=bash]
+cat /var/log/hardening.log
+# Erwartete Ausgabe: Haertung abgeschlossen!
 \end{lstlisting}
 \end{enumerate}
 
@@ -244,12 +286,13 @@ Vergiss am Ende nicht \texttt{tofu destroy} auszuführen! Nicht gelöschte Resso
 \section*{\color{navyblue}Akzeptanzkriterien -- Checkliste}
 Die Übung ist erfolgreich abgeschlossen wenn:
 \begin{itemize}[label=$\square$]
-  \item \texttt{main.tf} enthält: Key Pair, Security Group, EC2-Instanz mit \texttt{user\_data}, Outputs
+  \item \texttt{main.tf} enthält: automatisch generiertes Key Pair (\texttt{tls\_private\_key}), Security Group, EC2-Instanz mit \texttt{user\_data}, Outputs
   \item Security Group erlaubt nur Port 2222 (SSH) und 443 (HTTPS)
-  \item SSH-Verbindung über Port 2222 funktioniert erfolgreich
+  \item SSH-Verbindung über Port 2222 mit der generierten \texttt{.pem}-Datei funktioniert
   \item SSH-Verbindung über Port 22 wird abgelehnt (\texttt{Connection refused})
-  \item \texttt{sudo ufw status} zeigt Port 2222 und 443 als \texttt{ALLOW}
+  \item \texttt{sudo firewall-cmd --list-all} zeigt \texttt{target: DROP} und Ports 2222, 443
   \item \texttt{sudo fail2ban-client status sshd} zeigt Fail2Ban als aktiv
+  \item \texttt{/var/log/hardening.log} enthält ``Haertung abgeschlossen!''
   \item \texttt{tofu destroy} hat alle Ressourcen gelöscht
 \end{itemize}
 
