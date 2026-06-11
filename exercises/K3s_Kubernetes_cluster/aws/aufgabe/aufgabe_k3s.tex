@@ -1,0 +1,310 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[ngerman]{babel}
+\usepackage{geometry}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{tcolorbox}
+\geometry{margin=2.5cm}
+\definecolor{codebg}{RGB}{30,41,59}
+\definecolor{codecolor}{RGB}{147,197,253}
+\definecolor{accentblue}{RGB}{37,99,235}
+\definecolor{navyblue}{RGB}{30,58,95}
+\definecolor{lightblue}{RGB}{219,234,254}
+\definecolor{successgreen}{RGB}{22,101,52}
+\definecolor{lightgreen}{RGB}{220,252,231}
+\definecolor{errorred}{RGB}{153,27,27}
+\definecolor{lightred}{RGB}{254,226,226}
+\definecolor{lightyellow}{RGB}{254,249,195}
+\definecolor{warnorange}{RGB}{202,138,4}
+\lstdefinestyle{bash}{backgroundcolor=\color{codebg},basicstyle=\ttfamily\small\color{codecolor},breaklines=true,frame=single,rulecolor=\color{accentblue},showstringspaces=false}
+\tcbuselibrary{skins,breakable}
+\newtcolorbox{infobox}{colback=lightblue,colframe=accentblue,leftrule=4pt,toprule=0.5pt,bottomrule=0.5pt,rightrule=0.5pt,title={\textbf{Hinweis}},fonttitle=\color{accentblue},breakable}
+\newtcolorbox{warnbox}{colback=lightyellow,colframe=warnorange,leftrule=4pt,toprule=0.5pt,bottomrule=0.5pt,rightrule=0.5pt,title={\textbf{Wichtig}},fonttitle=\color{warnorange},breakable}
+\newtcolorbox{errorbox}{colback=lightred,colframe=errorred,leftrule=4pt,toprule=0.5pt,bottomrule=0.5pt,rightrule=0.5pt,title={\textbf{Achtung}},fonttitle=\color{errorred},breakable}
+\newtcolorbox{aufgabebox}{colback=lightblue,colframe=navyblue,leftrule=4pt,toprule=0.5pt,bottomrule=0.5pt,rightrule=0.5pt,title={\textbf{Aufgabe}},fonttitle=\color{navyblue},breakable}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\textcolor{navyblue}{\textbf{IaC-Schulung 2026}}}
+\fancyhead[R]{\textcolor{navyblue}{Aufgabenblatt -- K3s Kubernetes Cluster auf AWS}}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{1pt}
+\hypersetup{colorlinks=true,linkcolor=accentblue,urlcolor=accentblue}
+
+\begin{document}
+
+\begin{center}
+{\color{navyblue}\rule{\textwidth}{2pt}}\vspace{0.5cm}\\
+{\Huge\bfseries\color{navyblue} K3s Kubernetes Cluster auf AWS}\\[0.3cm]
+{\Large\color{accentblue} Leerer Cluster mit OpenTofu \& EC2 bereitstellen}\\[0.2cm]
+{\large\color{gray} Plattform: AWS $|$ Tool: OpenTofu $|$ Runtime: K3s $|$ Schwierigkeit: Fortgeschritten}
+\vspace{0.5cm}\\
+{\color{navyblue}\rule{\textwidth}{2pt}}
+\end{center}
+\vspace{0.5cm}
+
+% ---------------------------------------------------------------------------
+\section*{\color{navyblue}User Story}
+% ---------------------------------------------------------------------------
+\begin{aufgabebox}
+Als Entwickler möchte ich einen leeren Kubernetes Cluster auf einer AWS EC2-Instanz
+mit K3s und OpenTofu bereitstellen, damit die Plattform als Service Infrastruktur
+für zukünftige Deployments reproduzierbar bereitsteht.
+\end{aufgabebox}
+
+% ---------------------------------------------------------------------------
+\section*{\color{navyblue}Lernziele}
+% ---------------------------------------------------------------------------
+Nach dieser Übung kannst du:
+\begin{itemize}
+  \item Eine EC2-Instanz mit OpenTofu vollautomatisch bereitstellen
+  \item K3s über \texttt{user\_data} beim ersten Boot installieren
+  \item Einen Kubernetes Node-Status mit \texttt{kubectl get nodes} prüfen
+  \item Eine Kubeconfig automatisch lokal unter \texttt{\textasciitilde/.kube/config} konfigurieren
+  \item Infrastruktur-Code reproduzierbar unter \texttt{kubernetes/aws/} ablegen
+\end{itemize}
+
+% ---------------------------------------------------------------------------
+\section*{\color{navyblue}Voraussetzungen}
+% ---------------------------------------------------------------------------
+\begin{itemize}
+  \item OpenTofu ist installiert (\texttt{tofu --version} testen)
+  \item \texttt{kubectl} ist installiert (\texttt{kubectl version --client} testen)
+  \item Zugang zum AWS Academy Learner Lab
+  \item Terminal geöffnet
+  \item AWS Credentials konfiguriert
+\end{itemize}
+
+% ---------------------------------------------------------------------------
+\section{\color{navyblue}Schritt 1: Ordnerstruktur erstellen}
+% ---------------------------------------------------------------------------
+\begin{aufgabebox}
+Erstelle die Ordnerstruktur \texttt{kubernetes/aws/} im Repository und wechsle hinein.
+Der Code muss zwingend unter diesem Pfad liegen (Akzeptanzkriterium 5).
+\end{aufgabebox}
+
+\begin{lstlisting}[style=bash]
+mkdir -p kubernetes/aws
+cd kubernetes/aws
+\end{lstlisting}
+
+% ---------------------------------------------------------------------------
+\section{\color{navyblue}Schritt 2: OpenTofu-Dateien anlegen}
+% ---------------------------------------------------------------------------
+\begin{aufgabebox}
+Lege die drei Konfigurationsdateien an. Jede Datei hat eine klar definierte Verantwortung:
+\begin{itemize}
+  \item \texttt{main.tf} -- Provider, Key Pair, AMI, Security Group, EC2, EIP, Kubeconfig
+  \item \texttt{variables.tf} -- Input-Variablen (Region, Instance Type, Name, Environment)
+  \item \texttt{outputs.tf} -- Outputs: IP, SSH-Befehl, kubectl-Befehle, Kubeconfig-Pfad
+\end{itemize}
+\end{aufgabebox}
+
+\begin{infobox}
+Die \texttt{main.tf} enthält einen \texttt{null\_resource}-Block, der nach dem Deployment
+automatisch die Kubeconfig von der Instanz holt und in \texttt{\textasciitilde/.kube/config} speichert.
+Der Platzhalter \texttt{127.0.0.1} wird dabei durch die echte öffentliche IP ersetzt.
+\end{infobox}
+
+\subsection*{Wichtige Ressourcen in \texttt{main.tf}}
+
+\begin{center}
+\begin{tabular}{|l|l|l|}
+\hline
+\textbf{Ressource} & \textbf{Name} & \textbf{Zweck} \\
+\hline
+\texttt{tls\_private\_key} & \texttt{k3s\_key} & RSA 4096-bit Schlüssel generieren \\
+\texttt{aws\_key\_pair} & \texttt{k3s\_keypair} & Public Key in AWS registrieren \\
+\texttt{aws\_security\_group} & \texttt{k3s\_sg} & Ports 22, 6443, 80, 443 öffnen \\
+\texttt{aws\_instance} & \texttt{k3s\_node} & EC2 mit K3s via user\_data \\
+\texttt{aws\_eip} & \texttt{k3s\_eip} & Statische öffentliche IP \\
+\texttt{null\_resource} & \texttt{get\_kubeconfig} & Kubeconfig lokal speichern \\
+\hline
+\end{tabular}
+\end{center}
+
+\subsection*{Netzwerk -- geöffnete Ports}
+
+\begin{center}
+\begin{tabular}{|c|l|l|}
+\hline
+\textbf{Port} & \textbf{Protokoll} & \textbf{Zweck} \\
+\hline
+22   & TCP & SSH -- OpenTofu Provisioners und manueller Zugang \\
+6443 & TCP & Kubernetes API Server -- \texttt{kubectl} Verbindung \\
+80   & TCP & HTTP -- für zukünftige Ingress-Ressourcen \\
+443  & TCP & HTTPS -- für zukünftige TLS Ingress-Ressourcen \\
+\hline
+\end{tabular}
+\end{center}
+
+\begin{warnbox}
+Port \textbf{6443} ist der kritische Port für Kubernetes. Ohne ihn kann \texttt{kubectl}
+von der lokalen Maschine aus nicht auf den Cluster zugreifen.
+\end{warnbox}
+
+% ---------------------------------------------------------------------------
+\section{\color{navyblue}Schritt 3: AWS Credentials konfigurieren}
+% ---------------------------------------------------------------------------
+\begin{aufgabebox}
+Hole die AWS Credentials aus dem Learner Lab und konfiguriere sie lokal.
+\end{aufgabebox}
+
+\begin{enumerate}
+  \item Im Learner Lab oben auf \textbf{AWS Details} klicken
+  \item Dann auf \textbf{AWS CLI} klicken
+  \item Den Textblock (beginnend mit \texttt{[default]}) kopieren
+  \item Credentials speichern:
+\end{enumerate}
+
+\begin{lstlisting}[style=bash]
+mkdir -p ~/.aws
+nano ~/.aws/credentials
+\end{lstlisting}
+
+\begin{errorbox}
+Die Credentials laufen nach einigen Stunden ab. Bei einem neuen Lab-Start müssen
+sie aktualisiert werden, bevor \texttt{tofu apply} erneut ausgeführt wird.
+\end{errorbox}
+
+% ---------------------------------------------------------------------------
+\section{\color{navyblue}Schritt 4: OpenTofu initialisieren}
+% ---------------------------------------------------------------------------
+\begin{aufgabebox}
+Initialisiere OpenTofu. Dieser Schritt lädt alle benötigten Provider herunter
+(AWS, TLS, local, null).
+\end{aufgabebox}
+
+\begin{lstlisting}[style=bash]
+cd kubernetes/aws
+tofu init
+\end{lstlisting}
+
+% ---------------------------------------------------------------------------
+\section{\color{navyblue}Schritt 5: Plan prüfen und Deployment starten}
+% ---------------------------------------------------------------------------
+\begin{aufgabebox}
+Prüfe zuerst den Plan (keine Änderungen werden angewendet) und starte dann
+das Deployment mit \texttt{tofu apply}.
+\end{aufgabebox}
+
+\begin{lstlisting}[style=bash]
+tofu plan
+tofu apply
+\end{lstlisting}
+
+OpenTofu führt dabei automatisch folgende Schritte aus:
+\begin{enumerate}
+  \item RSA 4096-bit Schlüsselpaar generieren, \texttt{k3s-node-key.pem} lokal speichern
+  \item Public Key in AWS registrieren
+  \item Security Group mit den K3s-Ports erstellen
+  \item EC2-Instanz starten -- K3s wird via \texttt{user\_data} beim ersten Boot installiert
+  \item Elastic IP zuweisen (statische öffentliche IP)
+  \item Per SSH warten, bis der Node \texttt{Ready} meldet
+  \item Kubeconfig nach \texttt{\textasciitilde/.kube/config} kopieren
+\end{enumerate}
+
+\begin{infobox}
+Gesamtdauer: \textbf{ca. 3--5 Minuten}. K3s wird über das offizielle Installationsskript
+installiert: \texttt{curl -sfL https://get.k3s.io | sh -s - -{}-write-kubeconfig-mode 644}
+\end{infobox}
+
+% ---------------------------------------------------------------------------
+\section{\color{navyblue}Schritt 6: Cluster verifizieren}
+% ---------------------------------------------------------------------------
+\begin{aufgabebox}
+Prüfe, ob der Kubernetes Node als \texttt{Ready} angezeigt wird.
+Dies ist Akzeptanzkriterium 3.
+\end{aufgabebox}
+
+\begin{lstlisting}[style=bash]
+kubectl get nodes
+\end{lstlisting}
+
+Erwartete Ausgabe:
+\begin{lstlisting}[style=bash]
+NAME       STATUS   ROLES                  AGE   VERSION
+k3s-node   Ready    control-plane,master   2m    v1.x.x+k3s1
+\end{lstlisting}
+
+\begin{lstlisting}[style=bash]
+# Alle Ressourcen im Cluster anzeigen
+kubectl get all --all-namespaces
+
+# Outputs erneut anzeigen
+tofu output
+\end{lstlisting}
+
+\begin{infobox}
+Falls \texttt{kubectl} nicht reagiert: prüfen ob \texttt{\textasciitilde/.kube/config} existiert
+und ob Port 6443 im Security Group geöffnet ist.
+\end{infobox}
+
+% ---------------------------------------------------------------------------
+\section{\color{navyblue}Schritt 7: Erststart-Log prüfen (optional)}
+% ---------------------------------------------------------------------------
+\begin{aufgabebox}
+Lies das Installationslog auf der Instanz, um den K3s-Installationsprozess
+nachzuvollziehen.
+\end{aufgabebox}
+
+\begin{lstlisting}[style=bash]
+ssh -i ./k3s-node-key.pem ubuntu@<public_ip> \
+  'sudo cat /var/log/user-data.log'
+\end{lstlisting}
+
+Erfolgreicher Abschluss zeigt:
+\begin{lstlisting}[style=bash]
+=== K3s node is Ready at <Datum> ===
+\end{lstlisting}
+
+% ---------------------------------------------------------------------------
+\section{\color{navyblue}Schritt 8: Dokumentation im Wiki anlegen}
+% ---------------------------------------------------------------------------
+\begin{aufgabebox}
+Lege im GitLab Wiki des Projekts eine neue Seite unter
+\texttt{infrastruktur/kubernetes-aws} an und füge den Inhalt der
+\texttt{README.md} ein. Dies ist Akzeptanzkriterium 6.
+\end{aufgabebox}
+
+\begin{enumerate}
+  \item Im GitLab-Projekt auf \textbf{Wiki} klicken
+  \item \textbf{New page} klicken
+  \item Als Titel \texttt{infrastruktur/kubernetes-aws} eingeben
+  \item Inhalt der \texttt{README.md} einfügen und speichern
+\end{enumerate}
+
+% ---------------------------------------------------------------------------
+\section{\color{navyblue}Schritt 9: Ressourcen löschen}
+% ---------------------------------------------------------------------------
+\begin{aufgabebox}
+Lösche alle erstellten AWS-Ressourcen nach Abschluss der Übung.
+\end{aufgabebox}
+
+\begin{lstlisting}[style=bash]
+tofu destroy
+\end{lstlisting}
+
+\begin{errorbox}
+Nicht gelöschte Ressourcen (EC2, Elastic IP) verbrauchen das Lab-Budget.
+\texttt{tofu destroy} immer am Ende der Übung ausführen!
+\end{errorbox}
+
+% ---------------------------------------------------------------------------
+\section*{\color{navyblue}Akzeptanzkriterien -- Checkliste}
+% ---------------------------------------------------------------------------
+Die Übung ist erfolgreich abgeschlossen wenn:
+\begin{itemize}[label=$\square$]
+  \item EC2-Instanz wurde per OpenTofu deployt und K3s via \texttt{user\_data} installiert
+  \item Cluster ist erreichbar und der Status ist aktiv
+  \item \texttt{kubectl get nodes} zeigt den Node als \texttt{Ready}
+  \item Kubeconfig ist lokal unter \texttt{\textasciitilde/.kube/config} konfiguriert
+  \item Code liegt unter \texttt{kubernetes/aws/} im Repository
+  \item Dokumentation ist im Wiki unter \texttt{infrastruktur/kubernetes-aws} angelegt
+\end{itemize}
+
+\end{document}
