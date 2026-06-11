@@ -293,7 +293,7 @@ ssh -p 2222 -i ./iac-schulung-key.pem ec2-user@<INSTANCE_IP>
 
 # SSH ueber Port 22 -- sollte NICHT funktionieren
 ssh ec2-user@<INSTANCE_IP>
-# Erwartete Ausgabe: ssh: connect to host port 22: Connection refused
+# Erwartete Ausgabe: ssh: connect to host port 22: Connection timed out
 \end{lstlisting}
 
 \textbf{Auf der VM verifizieren:}
@@ -348,7 +348,7 @@ Fail2Ban nicht aktiv & \texttt{/var/log/secure} prüfen; AL2023 nutzt diesen Pfa
   \item \texttt{main.tf} enthält alle 6 Blöcke (Provider, AMI, Key Pair, Security Group, EC2, Outputs)
   \item Security Group erlaubt nur Port 2222 und 443 -- Port 22 ist blockiert
   \item SSH-Verbindung über Port 2222 mit generiertem Key funktioniert
-  \item SSH-Verbindung über Port 22 wird mit \texttt{Connection refused} abgelehnt
+  \item SSH-Verbindung über Port 22 wird mit \texttt{Connection timed out} blockiert
   \item \texttt{sudo firewall-cmd --list-all} zeigt \texttt{target: DROP} und Ports 2222, 443
   \item \texttt{sudo fail2ban-client status sshd} zeigt Fail2Ban als aktiv
   \item \texttt{/var/log/hardening.log} enthält ``Haertung abgeschlossen!''

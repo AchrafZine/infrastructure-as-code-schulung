@@ -260,7 +260,7 @@ ssh -p 2222 -i ./iac-schulung-key.pem ec2-user@<INSTANCE_IP>
   \item SSH auf Standard-Port 22 sollte \textbf{nicht} funktionieren:
 \begin{lstlisting}[style=bash]
 ssh ec2-user@<INSTANCE_IP>
-# Erwartete Ausgabe: Connection refused
+# Erwartete Ausgabe: Connection timed out
 \end{lstlisting}
   \item \texttt{firewalld}-Status auf der VM prüfen:
 \begin{lstlisting}[style=bash]
@@ -289,7 +289,7 @@ Die Übung ist erfolgreich abgeschlossen wenn:
   \item \texttt{main.tf} enthält: automatisch generiertes Key Pair (\texttt{tls\_private\_key}), Security Group, EC2-Instanz mit \texttt{user\_data}, Outputs
   \item Security Group erlaubt nur Port 2222 (SSH) und 443 (HTTPS)
   \item SSH-Verbindung über Port 2222 mit der generierten \texttt{.pem}-Datei funktioniert
-  \item SSH-Verbindung über Port 22 wird abgelehnt (\texttt{Connection refused})
+  \item SSH-Verbindung über Port 22 wird blockiert (\texttt{Connection timed out})
   \item \texttt{sudo firewall-cmd --list-all} zeigt \texttt{target: DROP} und Ports 2222, 443
   \item \texttt{sudo fail2ban-client status sshd} zeigt Fail2Ban als aktiv
   \item \texttt{/var/log/hardening.log} enthält ``Haertung abgeschlossen!''

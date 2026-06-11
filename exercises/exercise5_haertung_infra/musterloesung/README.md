@@ -159,9 +159,9 @@ $(tofu output -raw ssh_command)
 ssh ec2-user@$(tofu output -raw instance_ip)
 ```
 
-**Expected:** `ssh: connect to host xx.xx.xx.xx port 22: Connection refused`
+**Expected:** `ssh: connect to host xx.xx.xx.xx port 22: Connection timed out`
 
-This is the desired behaviour — port 22 is not open in the security group.
+This is the desired behaviour — the AWS Security Group silently drops packets on port 22 before they even reach the VM. `Connection timed out` (not `Connection refused`) is correct here: "refused" means the port was reachable but nothing listened; "timed out" means the packet was dropped entirely.
 
 ---
 
