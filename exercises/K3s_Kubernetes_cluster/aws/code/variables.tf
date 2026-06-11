@@ -21,27 +21,3 @@ variable "environment" {
   type        = string
   default     = "dev"
 }
-
-variable "key_name" {
-  description = "Existing EC2 Key Pair name. If null, one is created automatically."
-  type        = string
-  default     = null
-}
-
-variable "security_group_id" {
-  description = "Existing Security Group ID. If null, one is created automatically."
-  type        = string
-  default     = null
-}
-
-variable "ami_id" {
-  description = "AMI ID. If empty, latest Ubuntu 22.04 LTS is fetched automatically."
-  type        = string
-  default     = ""
-}
-
-variable "private_key_path" {
-  description = "Path to existing private key file. Used only when key_name is set."
-  type        = string
-  default     = "~/.ssh/labsuser.pem"
-}

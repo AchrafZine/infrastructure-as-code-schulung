@@ -14,13 +14,13 @@ output "public_dns" {
 }
 
 output "private_key_path" {
-  description = "Path to the private key file"
-  value       = local.private_key_path
+  description = "Path to the auto-generated private key"
+  value       = local_file.private_key.filename
 }
 
 output "ssh_command" {
   description = "SSH command to connect to the K3s node"
-  value       = "ssh -i ${local.private_key_path} ubuntu@${aws_eip.k3s_eip.public_ip}"
+  value       = "ssh -i ${local_file.private_key.filename} ubuntu@${aws_eip.k3s_eip.public_ip}"
 }
 
 output "check_nodes" {
@@ -30,7 +30,7 @@ output "check_nodes" {
 
 output "check_install_logs" {
   description = "SSH command to read the K3s installation log"
-  value       = "ssh -i ${local.private_key_path} ubuntu@${aws_eip.k3s_eip.public_ip} 'sudo cat /var/log/user-data.log'"
+  value       = "ssh -i ${local_file.private_key.filename} ubuntu@${aws_eip.k3s_eip.public_ip} 'sudo cat /var/log/user-data.log'"
 }
 
 output "kubeconfig_path" {
