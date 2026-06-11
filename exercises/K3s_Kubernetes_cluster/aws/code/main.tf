@@ -24,74 +24,54 @@ provider "aws" {
 }
 
 # ---------------------------------------------------------------------------
-# SSH key pair — Auto-generated if key_name is not provided.
+# SSH key pair — générée automatiquement, aucune création manuelle requise
 # ---------------------------------------------------------------------------
 
-#resource "tls_private_key" "k3s_key" {
- # count     = var.key_name == null ? 1 : 0
- # algorithm = "RSA"
- # rsa_bits  = 4096
-#}
+resource "tls_private_key" "k3s_key" {
+  algorithm = "RSA"
+  rsa_bits  = 4096
+}
 
-#resource "aws_key_pair" "k3s_keypair" {
- # count      = var.key_name == null ? 1 : 0
- # key_name   = "${var.instance_name}-key"
-  #public_key = tls_private_key.k3s_key[0].public_key_openssh
+resource "aws_key_pair" "k3s_keypair" {
+  key_name   = "${var.instance_name}-key"
+  public_key = tls_private_key.k3s_key.public_key_openssh
 
-  #tags = {
-   # Name      = "${var.instance_name}-key"
-   # ManagedBy = "OpenTofu"
- # }
-#}
+  tags = {
+    Name      = "${var.instance_name}-key"
+    ManagedBy = "OpenTofu"
+  }
+}
 
-#resource "local_file" "private_key" {
- # count           = var.key_name == null ? 1 : 0
- # content         = tls_private_key.k3s_key[0].private_key_pem
-  #filename        = "${path.module}/${var.instance_name}-key.pem"
-  #file_permission = "0400"
-#}
-
-# ---------------------------------------------------------------------------
-# Locals — Resolves key, security group, and private key based on the environment
-# ---------------------------------------------------------------------------
-
-locals {
-  key_name          = var.key_name != null ? var.key_name : aws_key_pair.k3s_keypair[0].key_name
-  security_group_id = var.security_group_id != null ? var.security_group_id : aws_security_group.k3s_sg[0].id
-  private_key_pem   = var.key_name != null ? file(var.private_key_path) : tls_private_key.k3s_key[0].private_key_pem
-  private_key_path  = var.key_name != null ? var.private_key_path : local_file.private_key[0].filename
+resource "local_file" "private_key" {
+  content         = tls_private_key.k3s_key.private_key_pem
+  filename        = "${path.module}/${var.instance_name}-key.pem"
+  file_permission = "0400"
 }
 
 # ---------------------------------------------------------------------------
-# AMI — auto
+# AMI — dernière Ubuntu 22.04 LTS, résolue automatiquement selon la région
 # ---------------------------------------------------------------------------
 
-#data "aws_ami" "ubuntu" {
- # count       = var.ami_id == "" ? 1 : 0
-#  most_recent = true
-#  owners      = ["099720109477"]
-#
-#  filter {
+data "aws_ami" "ubuntu" {
+  most_recent = true
+  owners      = ["099720109477"] # Canonical
+
+  filter {
     name   = "name"
-#    values = ["ubuntu/images/hvm-ssd/ubuntu-jammy-22.04-amd64-server-*"]
- # }
-#
- # filter {
- #   name   = "virtualization-type"
- #   values = ["hvm"]
- # }
-#}
+    values = ["ubuntu/images/hvm-ssd/ubuntu-jammy-22.04-amd64-server-*"]
+  }
 
-#locals {
- # ami_id = var.ami_id != "" ? var.ami_id : data.aws_ami.ubuntu[0].id
-#}
+  filter {
+    name   = "virtualization-type"
+    values = ["hvm"]
+  }
+}
 
 # ---------------------------------------------------------------------------
-# Security Group — Only created if security_group_id is not provided.
+# Security Group — ports requis pour K3s
 # ---------------------------------------------------------------------------
 
 resource "aws_security_group" "k3s_sg" {
-  count       = var.security_group_id == null ? 1 : 0
   name        = "${var.instance_name}-sg"
   description = "Security group for K3s single-node cluster"
 
@@ -143,14 +123,14 @@ resource "aws_security_group" "k3s_sg" {
 }
 
 # ---------------------------------------------------------------------------
-# EC2 Instance — K3s with public IP in the SSL certificate
+# EC2 Instance — K3s installé automatiquement via user_data au premier boot
 # ---------------------------------------------------------------------------
 
 resource "aws_instance" "k3s_node" {
-  ami                    = "ami-005e66ba9068f1c2a"
+  ami                    = data.aws_ami.ubuntu.id
   instance_type          = var.instance_type
-  key_name               = "vockey"
-  vpc_security_group_ids =[sg-02e27b6e25a9c09cc]
+  key_name               = aws_key_pair.k3s_keypair.key_name
+  vpc_security_group_ids = [aws_security_group.k3s_sg.id]
 
   user_data = <<-USERDATA
     #!/bin/bash
@@ -161,21 +141,8 @@ resource "aws_instance" "k3s_node" {
     apt-get update -y
     apt-get install -y curl
 
-    # Récupérer l'IP publique pour l'inclure dans le certificat SSL
-    PUBLIC_IP=$(curl -s http://169.254.169.254/latest/meta-data/public-ipv4)
-    echo "=== Public IP: $PUBLIC_IP ==="
-
-    # Configurer K3s avec l'IP publique dans le certificat
-    mkdir -p /etc/rancher/k3s
-    cat > /etc/rancher/k3s/config.yaml << EOF
-tls-san:
-  - $PUBLIC_IP
-  - 127.0.0.1
-write-kubeconfig-mode: "644"
-EOF
-
-    # Installer K3s
-    curl -sfL https://get.k3s.io | sh -
+    curl -sfL https://get.k3s.io | sh -s - \
+      --write-kubeconfig-mode 644
 
     echo "=== Waiting for K3s node to be Ready ==="
     until /usr/local/bin/kubectl get nodes 2>/dev/null | grep -q " Ready"; do
@@ -195,7 +162,7 @@ EOF
 }
 
 # ---------------------------------------------------------------------------
-# Elastic IP
+# Elastic IP — adresse publique stable qui survit aux redémarrages
 # ---------------------------------------------------------------------------
 
 resource "aws_eip" "k3s_eip" {
@@ -210,19 +177,19 @@ resource "aws_eip" "k3s_eip" {
 }
 
 # ---------------------------------------------------------------------------
-# Kubeconfig — Automatically retrieved from ~/.kube/config
+# Kubeconfig — récupérée automatiquement et sauvegardée dans ~/.kube/config
 # ---------------------------------------------------------------------------
 
-#resource "null_resource" "get_kubeconfig" {
- # depends_on = [aws_eip.k3s_eip]
+resource "null_resource" "get_kubeconfig" {
+  depends_on = [aws_eip.k3s_eip]
 
-  #connection {
-   # type        = "ssh"
-    #user        = "ubuntu"
-    #private_key = local.private_key_pem
-    #host        = aws_eip.k3s_eip.public_ip
-    #timeout     = "8m"
-  #}
+  connection {
+    type        = "ssh"
+    user        = "ubuntu"
+    private_key = tls_private_key.k3s_key.private_key_pem
+    host        = aws_eip.k3s_eip.public_ip
+    timeout     = "8m"
+  }
 
   provisioner "remote-exec" {
     inline = [
@@ -233,7 +200,17 @@ resource "aws_eip" "k3s_eip" {
   }
 
   provisioner "local-exec" {
-    command = "mkdir -p ~/.kube && ssh -o StrictHostKeyChecking=no -i ${local.private_key_path} ubuntu@${aws_eip.k3s_eip.public_ip} 'sudo cat /etc/rancher/k3s/k3s.yaml' | sed 's/127.0.0.1/${aws_eip.k3s_eip.public_ip}/g' > ~/.kube/config && chmod 600 ~/.kube/config && echo 'Kubeconfig saved to ~/.kube/config'"
+    command = <<-CMD
+      mkdir -p ~/.kube
+      ssh -o StrictHostKeyChecking=no \
+          -i ${local_file.private_key.filename} \
+          ubuntu@${aws_eip.k3s_eip.public_ip} \
+          "sudo cat /etc/rancher/k3s/k3s.yaml" \
+      | sed 's/127.0.0.1/${aws_eip.k3s_eip.public_ip}/g' \
+      > ~/.kube/config
+      chmod 600 ~/.kube/config
+      echo "Kubeconfig saved to ~/.kube/config"
+    CMD
   }
 
   triggers = {

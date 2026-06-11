@@ -24,17 +24,30 @@ provider "aws" {
 }
 
 # ---------------------------------------------------------------------------
-# SSH key pair — générée automatiquement, aucune création manuelle requise
+# Local values
 # ---------------------------------------------------------------------------
 
-resource "tls_private_key" "k3s_key" {
+locals {
+  # Default app source: the simple-fullstack-app sitting two levels up from
+  # this module (i.e. /home/junior/simple-fullstack-app).
+  # Override with var.app_source_path if needed.
+  app_source_path = var.app_source_path != "" ? var.app_source_path : "${path.module}/../../simple-fullstack-app"
+}
+
+# ---------------------------------------------------------------------------
+# SSH key pair — generated automatically, no manual creation required
+# ---------------------------------------------------------------------------
+
+# Generate an RSA 4096-bit private key in memory
+resource "tls_private_key" "fullstack_key" {
   algorithm = "RSA"
   rsa_bits  = 4096
 }
 
-resource "aws_key_pair" "k3s_keypair" {
+# Register the public key in AWS so EC2 can inject it into the instance
+resource "aws_key_pair" "fullstack_keypair" {
   key_name   = "${var.instance_name}-key"
-  public_key = tls_private_key.k3s_key.public_key_openssh
+  public_key = tls_private_key.fullstack_key.public_key_openssh
 
   tags = {
     Name      = "${var.instance_name}-key"
@@ -42,14 +55,15 @@ resource "aws_key_pair" "k3s_keypair" {
   }
 }
 
+# Save the private key locally so you can SSH into the instance
 resource "local_file" "private_key" {
-  content         = tls_private_key.k3s_key.private_key_pem
+  content         = tls_private_key.fullstack_key.private_key_pem
   filename        = "${path.module}/${var.instance_name}-key.pem"
-  file_permission = "0400"
+  file_permission = "0400" # owner read-only (required by SSH)
 }
 
 # ---------------------------------------------------------------------------
-# AMI — dernière Ubuntu 22.04 LTS, résolue automatiquement selon la région
+# AMI — latest Ubuntu 22.04 LTS, resolved automatically per region
 # ---------------------------------------------------------------------------
 
 data "aws_ami" "ubuntu" {
@@ -68,13 +82,14 @@ data "aws_ami" "ubuntu" {
 }
 
 # ---------------------------------------------------------------------------
-# Security Group — ports requis pour K3s
+# Security Group
 # ---------------------------------------------------------------------------
 
-resource "aws_security_group" "k3s_sg" {
+resource "aws_security_group" "fullstack_sg" {
   name        = "${var.instance_name}-sg"
-  description = "Security group for K3s single-node cluster"
+  description = "Security group for fullstack app (Angular + Node.js + PostgreSQL)"
 
+  # SSH — needed by OpenTofu provisioners and for manual access
   ingress {
     from_port   = 22
     to_port     = 22
@@ -83,30 +98,25 @@ resource "aws_security_group" "k3s_sg" {
     description = "SSH access"
   }
 
-  ingress {
-    from_port   = 6443
-    to_port     = 6443
-    protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"]
-    description = "Kubernetes API server"
-  }
-
+  # HTTP — open for future nginx reverse-proxy or port-80 remapping
   ingress {
     from_port   = 80
     to_port     = 80
     protocol    = "tcp"
     cidr_blocks = ["0.0.0.0/0"]
-    description = "HTTP"
+    description = "HTTP access"
   }
 
+  # Port 8080 — frontend Angular app (docker-compose.yml maps host:8080 → container:80)
   ingress {
-    from_port   = 443
-    to_port     = 443
+    from_port   = 8080
+    to_port     = 8080
     protocol    = "tcp"
     cidr_blocks = ["0.0.0.0/0"]
-    description = "HTTPS"
+    description = "Angular frontend (Docker Compose default)"
   }
 
+  # All outbound — required for apt-get, Docker image pulls, etc.
   egress {
     from_port   = 0
     to_port     = 0
@@ -123,36 +133,45 @@ resource "aws_security_group" "k3s_sg" {
 }
 
 # ---------------------------------------------------------------------------
-# EC2 Instance — K3s installé automatiquement via user_data au premier boot
+# EC2 Instance — user_data only installs Docker; app deployment is done
+# below via provisioners so it can copy local files cleanly.
 # ---------------------------------------------------------------------------
 
-resource "aws_instance" "k3s_node" {
+resource "aws_instance" "fullstack_app" {
   ami                    = data.aws_ami.ubuntu.id
   instance_type          = var.instance_type
-  key_name               = aws_key_pair.k3s_keypair.key_name
-  vpc_security_group_ids = [aws_security_group.k3s_sg.id]
+  key_name               = aws_key_pair.fullstack_keypair.key_name
+  vpc_security_group_ids = [aws_security_group.fullstack_sg.id]
 
-  user_data = <<-USERDATA
+  user_data = <<-EOF
     #!/bin/bash
+    set -e
     exec > /var/log/user-data.log 2>&1
 
-    echo "=== Starting K3s installation at $(date) ==="
+    echo "=== Starting Docker installation at $(date) ==="
 
     apt-get update -y
-    apt-get install -y curl
+    apt-get upgrade -y
+    apt-get install -y ca-certificates curl gnupg git
 
-    curl -sfL https://get.k3s.io | sh -s - \
-      --write-kubeconfig-mode 644
+    # Add Docker's official GPG key and repository
+    install -m 0755 -d /etc/apt/keyrings
+    curl -fsSL https://download.docker.com/linux/ubuntu/gpg | gpg --dearmor -o /etc/apt/keyrings/docker.gpg
+    chmod a+r /etc/apt/keyrings/docker.gpg
+    echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" | tee /etc/apt/sources.list.d/docker.list > /dev/null
 
-    echo "=== Waiting for K3s node to be Ready ==="
-    until /usr/local/bin/kubectl get nodes 2>/dev/null | grep -q " Ready"; do
-      echo "Node not ready yet, retrying in 10s..."
-      sleep 10
-    done
+    # Install Docker Engine and the Compose plugin
+    apt-get update -y
+    apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
 
-    echo "=== K3s node is Ready at $(date) ==="
-    /usr/local/bin/kubectl get nodes
-  USERDATA
+    systemctl enable docker
+    systemctl start docker
+
+    # Allow the ubuntu user to run Docker without sudo
+    usermod -aG docker ubuntu
+
+    echo "=== Docker installation complete at $(date) ==="
+  EOF
 
   tags = {
     Name        = var.instance_name
@@ -162,11 +181,11 @@ resource "aws_instance" "k3s_node" {
 }
 
 # ---------------------------------------------------------------------------
-# Elastic IP — adresse publique stable qui survit aux redémarrages
+# Elastic IP — stable public address that survives reboots
 # ---------------------------------------------------------------------------
 
-resource "aws_eip" "k3s_eip" {
-  instance = aws_instance.k3s_node.id
+resource "aws_eip" "fullstack_eip" {
+  instance = aws_instance.fullstack_app.id
   domain   = "vpc"
 
   tags = {
@@ -177,44 +196,93 @@ resource "aws_eip" "k3s_eip" {
 }
 
 # ---------------------------------------------------------------------------
-# Kubeconfig — récupérée automatiquement et sauvegardée dans ~/.kube/config
+# App deployment — Option A: copy from local machine (default)
+# Active when git_repo_url is empty (the default).
 # ---------------------------------------------------------------------------
 
-resource "null_resource" "get_kubeconfig" {
-  depends_on = [aws_eip.k3s_eip]
+resource "null_resource" "deploy_from_local" {
+  count = var.git_repo_url == "" ? 1 : 0
+
+  depends_on = [aws_eip.fullstack_eip, aws_key_pair.fullstack_keypair]
+
+  # Retry SSH for up to 5 minutes while the instance boots
+  connection {
+    type        = "ssh"
+    user        = "ubuntu"
+    private_key = tls_private_key.fullstack_key.private_key_pem
+    host        = aws_eip.fullstack_eip.public_ip
+    timeout     = "5m"
+  }
+
+  # Step 1 — wait for Docker to be fully up, then create the app directory
+  provisioner "remote-exec" {
+    inline = [
+      "echo 'Waiting for Docker to become available...'",
+      "until sudo docker info > /dev/null 2>&1; do sleep 5; done",
+      "echo 'Docker is ready'",
+      "mkdir -p /home/ubuntu/app",
+    ]
+  }
+
+  # Step 2 — copy the local app source tree to the instance
+  provisioner "file" {
+    source      = "${local.app_source_path}/"
+    destination = "/home/ubuntu/app"
+  }
+
+  # Step 3 — build images and start the selected services
+  # compose_services is appended as-is: empty = all services, or e.g. "backend database"
+  provisioner "remote-exec" {
+    inline = [
+      "cd /home/ubuntu/app",
+      "sudo docker compose up -d --build ${var.compose_services}",
+      "echo 'Services started:'",
+      "sudo docker compose ps",
+    ]
+  }
+
+  # Re-deploy whenever a new instance is created or the service selection changes
+  triggers = {
+    instance_id      = aws_instance.fullstack_app.id
+    eip_id           = aws_eip.fullstack_eip.id
+    compose_services = var.compose_services
+  }
+}
+
+# ---------------------------------------------------------------------------
+# App deployment — Option B: clone from a Git repository
+# Active when git_repo_url is set to a non-empty value.
+# ---------------------------------------------------------------------------
+
+resource "null_resource" "deploy_from_git" {
+  count = var.git_repo_url != "" ? 1 : 0
+
+  depends_on = [aws_eip.fullstack_eip, aws_key_pair.fullstack_keypair]
 
   connection {
     type        = "ssh"
     user        = "ubuntu"
-    private_key = tls_private_key.k3s_key.private_key_pem
-    host        = aws_eip.k3s_eip.public_ip
-    timeout     = "8m"
+    private_key = tls_private_key.fullstack_key.private_key_pem
+    host        = aws_eip.fullstack_eip.public_ip
+    timeout     = "5m"
   }
 
   provisioner "remote-exec" {
     inline = [
-      "echo 'Waiting for K3s to be fully up...'",
-      "until sudo k3s kubectl get nodes 2>/dev/null | grep -q ' Ready'; do sleep 10; done",
-      "echo 'K3s is ready!'",
+      "echo 'Waiting for Docker...'",
+      "until sudo docker info > /dev/null 2>&1; do sleep 5; done",
+      "echo 'Docker is ready'",
+      "git clone '${var.git_repo_url}' /home/ubuntu/app",
+      "cd /home/ubuntu/app",
+      "sudo docker compose up -d --build ${var.compose_services}",
+      "echo 'Services started:'",
+      "sudo docker compose ps",
     ]
   }
 
-  provisioner "local-exec" {
-    command = <<-CMD
-      mkdir -p ~/.kube
-      ssh -o StrictHostKeyChecking=no \
-          -i ${local_file.private_key.filename} \
-          ubuntu@${aws_eip.k3s_eip.public_ip} \
-          "sudo cat /etc/rancher/k3s/k3s.yaml" \
-      | sed 's/127.0.0.1/${aws_eip.k3s_eip.public_ip}/g' \
-      > ~/.kube/config
-      chmod 600 ~/.kube/config
-      echo "Kubeconfig saved to ~/.kube/config"
-    CMD
-  }
-
   triggers = {
-    instance_id = aws_instance.k3s_node.id
-    eip_id      = aws_eip.k3s_eip.id
+    instance_id  = aws_instance.fullstack_app.id
+    eip_id       = aws_eip.fullstack_eip.id
+    git_repo_url = var.git_repo_url
   }
 }
