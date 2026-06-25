@@ -1,0 +1,12 @@
+# Copy to terraform.tfvars and fill in your values.
+# Never commit terraform.tfvars to Git.
+
+aws_region          = "us-east-1"
+vpc_id              = ""  # Leave empty for default VPC
+cluster_name        = "exercise11-eks-cluster"
+node_instance_type  = "t3.medium"
+node_desired_size   = 1
+node_max_size       = 2
+node_min_size       = 1
+availability_zones  = ["us-east-1a", "us-east-1b", "us-east-1c", "us-east-1d", "us-east-1f"]
+iam_role_name       = "LabRole"

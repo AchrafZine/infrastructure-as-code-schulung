@@ -1,0 +1,17 @@
+# Copy to terraform.tfvars and fill in your values.
+# Never commit terraform.tfvars to Git.
+
+auth_url             = "http://172.17.7.10/identity"
+os_username          = "demo"
+os_password          = "secret"
+os_project_name      = "demo"
+os_user_domain_id    = "default"
+os_project_domain_id = "default"
+os_region_name       = "RegionOne"
+
+private_network_id = "bae86e34-c6f8-41f8-902c-54c3cce4ab67"
+floating_ip_pool   = "public"
+
+# Set to an existing Ubuntu 22.04 image UUID, or leave empty to auto-download
+image_id    = "57843cd7-8a69-41aa-a61d-f7893f2e97e0"
+flavor_name = "m1.small"

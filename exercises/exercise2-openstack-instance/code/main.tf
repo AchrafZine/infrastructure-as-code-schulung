@@ -4,9 +4,17 @@ terraform {
       source  = "terraform-provider-openstack/openstack"
       version = "~> 3.0"
     }
+    tls = {
+      source  = "hashicorp/tls"
+      version = "~> 4.0"
+    }
     local = {
       source  = "hashicorp/local"
       version = "~> 2.0"
+    }
+    null = {
+      source  = "hashicorp/null"
+      version = "~> 3.0"
     }
   }
 }
@@ -47,6 +55,16 @@ resource "openstack_networking_secgroup_rule_v2" "http" {
   security_group_id = openstack_networking_secgroup_v2.web_sg.id
 }
 
+resource "openstack_networking_secgroup_rule_v2" "http_8081" {
+  direction         = "ingress"
+  ethertype         = "IPv4"
+  protocol          = "tcp"
+  port_range_min    = 8081
+  port_range_max    = 8081
+  remote_ip_prefix  = "0.0.0.0/0"
+  security_group_id = openstack_networking_secgroup_v2.web_sg.id
+}
+
 resource "openstack_networking_secgroup_rule_v2" "icmp" {
   direction         = "ingress"
   ethertype         = "IPv4"
@@ -56,21 +74,27 @@ resource "openstack_networking_secgroup_rule_v2" "icmp" {
 }
 
 # ─────────────────────────────────────────────────────────────
-# SSH KEY PAIR — auto-generated, private key saved locally
+# SSH KEY PAIR — generated locally so public key is known at
+# plan time. Pattern from fullstack-app-openstack-deployen.
 # ─────────────────────────────────────────────────────────────
+resource "tls_private_key" "web_key" {
+  algorithm = "RSA"
+  rsa_bits  = 4096
+}
+
 resource "openstack_compute_keypair_v2" "web_key" {
-  name = "basic-web-key"
+  name       = "basic-web-key"
+  public_key = tls_private_key.web_key.public_key_openssh
 }
 
 resource "local_sensitive_file" "web_private_key" {
-  content         = openstack_compute_keypair_v2.web_key.private_key
+  content         = tls_private_key.web_key.private_key_pem
   filename        = "${path.module}/basic-web-key.pem"
   file_permission = "0600"
 }
 
 # ─────────────────────────────────────────────────────────────
-# PORT — explicit port so we can attach the floating IP at
-# creation time (avoids the provider v3 missing associate API)
+# PORT — explicit port to attach floating IP at creation time
 # ─────────────────────────────────────────────────────────────
 resource "openstack_networking_port_v2" "web_port" {
   name               = "basic-web-port"
@@ -79,7 +103,7 @@ resource "openstack_networking_port_v2" "web_port" {
 }
 
 # ─────────────────────────────────────────────────────────────
-# FLOATING IP — associated via port_id at creation
+# FLOATING IP
 # ─────────────────────────────────────────────────────────────
 resource "openstack_networking_floatingip_v2" "web_fip" {
   pool    = var.floating_ip_pool
@@ -87,14 +111,15 @@ resource "openstack_networking_floatingip_v2" "web_fip" {
 }
 
 # ─────────────────────────────────────────────────────────────
-# EC2-EQUIVALENT INSTANCE — Ubuntu 22.04 + Apache web server
+# INSTANCE — Ubuntu 22.04 + Python3 HTTP server (port 80)
 # ─────────────────────────────────────────────────────────────
 resource "openstack_compute_instance_v2" "web_server" {
   name        = "basic-web-server"
   image_id    = var.image_id
   flavor_name = var.flavor_name
   key_pair    = openstack_compute_keypair_v2.web_key.name
-  # Security groups are applied at the port level
+
+  config_drive = true
 
   timeouts {
     create = "60m"
@@ -106,55 +131,69 @@ resource "openstack_compute_instance_v2" "web_server" {
     port = openstack_networking_port_v2.web_port.id
   }
 
+  # cloud-config with write_files (no nested heredocs → YAML-safe).
+  # SSH key injected directly — no metadata API dependency.
   user_data = <<-EOF
-#!/bin/bash
-set -euo pipefail
-exec > /var/log/userdata.log 2>&1
+#cloud-config
+ssh_authorized_keys:
+  - ${trimspace(tls_private_key.web_key.public_key_openssh)}
 
-echo "=== [$(date -u)] Starting web server setup ==="
+write_files:
+  - path: /var/www/html/index.html
+    content: |
+      <!DOCTYPE html>
+      <html>
+      <head><title>OpenTofu OpenStack Test</title></head>
+      <body>
+        <h1>Hello from OpenTofu + OpenStack!</h1>
+        <p>Instance: basic-web-server</p>
+        <p>OpenStack provider and Tofu are working correctly.</p>
+      </body>
+      </html>
 
-# Fix: add hostname to /etc/hosts so sudo doesn't warn
-echo "127.0.1.1 $(hostname)" >> /etc/hosts
+  - path: /etc/systemd/system/simple-http.service
+    content: |
+      [Unit]
+      Description=Simple Python3 HTTP Server (port 80)
+      After=network.target
 
-# Write a simple test page (no internet needed)
-mkdir -p /var/www/html
-cat > /var/www/html/index.html <<'HTML'
-<!DOCTYPE html>
-<html>
-<head><title>OpenTofu OpenStack Test</title></head>
-<body>
-  <h1>Hello from OpenTofu + OpenStack!</h1>
-  <p>Instance: basic-web-server</p>
-  <p>OpenStack provider and Tofu are working correctly.</p>
-</body>
-</html>
-HTML
+      [Service]
+      Type=simple
+      WorkingDirectory=/var/www/html
+      ExecStart=/usr/bin/python3 -m http.server 80
+      Restart=on-failure
+      User=root
 
-# Create a systemd service using Python3's built-in HTTP server
-# Python3 is already present on Ubuntu 22.04 — no apt-get needed
-cat > /etc/systemd/system/simple-http.service <<'UNIT'
-[Unit]
-Description=Simple Python3 HTTP Server (port 80)
-After=network.target
+      [Install]
+      WantedBy=multi-user.target
 
-[Service]
-Type=simple
-WorkingDirectory=/var/www/html
-ExecStart=/usr/bin/python3 -m http.server 80
-Restart=on-failure
-User=root
-
-[Install]
-WantedBy=multi-user.target
-UNIT
-
-systemctl daemon-reload
-systemctl enable --now simple-http.service
-
-echo "=== [$(date -u)] Python3 HTTP server is up and running on port 80 ==="
+runcmd:
+  - echo "127.0.1.1 $(hostname)" >> /etc/hosts
+  - systemctl daemon-reload
+  - systemctl enable --now simple-http.service
 EOF
 
   metadata = {
     project = "basic-ec2-test"
+  }
+}
+
+# ─────────────────────────────────────────────────────────────
+# DNAT — forward host IP traffic to the floating IP so the web
+# server is reachable from any machine on the university network
+# (not just from the DevStack host itself).
+# ─────────────────────────────────────────────────────────────
+resource "null_resource" "dnat" {
+  depends_on = [
+    openstack_networking_floatingip_v2.web_fip,
+    openstack_compute_instance_v2.web_server,
+  ]
+
+  provisioner "local-exec" {
+    command = "FIP=${openstack_networking_floatingip_v2.web_fip.address} HOST_IP=172.17.7.10; sudo iptables -t nat -D PREROUTING -d $HOST_IP -p tcp --dport 8081 -j DNAT --to-destination $FIP:80 2>/dev/null; sudo iptables -t nat -D OUTPUT -d $HOST_IP -p tcp --dport 8081 -j DNAT --to-destination $FIP:80 2>/dev/null; sudo iptables -t nat -I PREROUTING 1 -d $HOST_IP -p tcp --dport 8081 -j DNAT --to-destination $FIP:80; sudo iptables -t nat -I OUTPUT 1 -d $HOST_IP -p tcp --dport 8081 -j DNAT --to-destination $FIP:80; sudo iptables -C FORWARD -d $FIP -p tcp --dport 80 -j ACCEPT 2>/dev/null || sudo iptables -I FORWARD -d $FIP -p tcp --dport 80 -j ACCEPT; echo DNAT: $HOST_IP:8081 -> $FIP:80"
+  }
+
+  triggers = {
+    fip_address = openstack_networking_floatingip_v2.web_fip.address
   }
 }
